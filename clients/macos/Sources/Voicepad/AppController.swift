@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import AVFoundation
+import CoreGraphics
 import VoicepadCore
 
 private final class PrivateServiceSessionDelegate: NSObject, URLSessionTaskDelegate {
@@ -23,8 +24,16 @@ final class AppController: NSObject, NSMenuDelegate {
     }
 
     private let networkSession: URLSession
-    private let api: VoicepadAPI
-    private let keychain = DeviceKeychain(serverURL: VoicepadAPI.serviceURL)
+    private var api: VoicepadAPI
+    private var keychain: DeviceKeychain
+    private let setup = SetupWindow()
+    private var setupConfirmed: Bool
+    private var setupProbe: Task<Void, Never>?
+    private var setupError: String?
+    private var setupConnectionOK = false
+    private var setupAccountError: String?
+    private var setupMicRequest = false
+    private let setupCompletedKey = "voicepad.setup.completed"
     private var accountsEnabled: Bool?
     private var credential: DeviceCredential?
     private var signInTask: Task<Void, Never>?
@@ -91,7 +100,11 @@ final class AppController: NSObject, NSMenuDelegate {
         let network = URLSession(configuration: configuration,
                                  delegate: PrivateServiceSessionDelegate(), delegateQueue: nil)
         networkSession = network
-        api = VoicepadAPI(session: network)
+        let selected = ServerConfiguration.setupSelection(saved: UserDefaults.standard.string(forKey: ServerConfiguration.preferenceKey), bundleURL: VoicepadAPI.serviceURL)
+        let client = (try? VoicepadAPI(serverURL: selected.url.absoluteString, session: network)) ?? VoicepadAPI(session: network)
+        api = client
+        keychain = DeviceKeychain(serverURL: client.baseURL)
+        setupConfirmed = selected.confirmed
         super.init()
     }
 
@@ -161,7 +174,9 @@ final class AppController: NSObject, NSMenuDelegate {
             })
         }
         updateMenu()
-        refreshStatus()
+        configureSetup()
+        if !setupConfirmed || !UserDefaults.standard.bool(forKey: setupCompletedKey) { showSetup() }
+        else { refreshStatus() }
     }
 
     private func buildMenu() {
@@ -190,7 +205,7 @@ final class AppController: NSObject, NSMenuDelegate {
         }
         shortcutItem.submenu = presets
         enableDetectionItem = add("Enable Double-Command Detection…", #selector(enableDoubleCommand))
-        add("Permissions…", #selector(permissions))
+        add("Setup…", #selector(showSetup))
         soundItem = add("Sound Effects", #selector(toggleSoundEffects))
         soundItem.state = feedback.enabled ? .on : .off
         menu.addItem(.separator())
@@ -240,13 +255,14 @@ final class AppController: NSObject, NSMenuDelegate {
         let shortcutTitle = shortcut.preset?.title ?? "not selected"
         shortcutItem.title = "Shortcut: \(shortcutTitle)\(shortcut.isArmed ? "" : " — not armed")"
         enableDetectionItem?.isEnabled = !active
-        signInItem?.isEnabled = !active && accountsEnabled == true && credential == nil && signInTask == nil && !accountBusy
+        signInItem?.isEnabled = !active && setupProbe == nil && accountsEnabled == true && credential == nil && signInTask == nil && !accountBusy
         signInItem?.isHidden = accountsEnabled == false
         cancelSignInItem?.isHidden = signInTask == nil || accountBusy
         signOutItem?.isHidden = credential == nil
-        signOutItem?.isEnabled = !active && !accountBusy
+        signOutItem?.isEnabled = !active && setupProbe == nil && !accountBusy
         statusItem?.button?.title = active ? (recording ? "● VP" : "… VP") : "VP"
         statusItem?.button?.toolTip = "Voicepad — \(shortcutTitle)\(shortcut.isArmed ? "" : " — not armed; enable detection or use menu")"
+        if setup.isVisible { renderSetup() }
     }
 
     private func setMessage(_ text: String) {
@@ -258,7 +274,7 @@ final class AppController: NSObject, NSMenuDelegate {
     private func beginRecording(origin: Origin, target: TextInserter.Target?, failureReason: String? = nil) {
         guard !shuttingDown else { return }
         guard canDictate else {
-            setMessage(accountsEnabled == true ? "Sign in from the VP menu before recording." : "Check Voicepad connection status before recording.")
+            setMessage("Open VP → Setup… to check the server, account, and microphone.")
             return
         }
         guard let generation = session.begin() else { return }
@@ -577,7 +593,8 @@ final class AppController: NSObject, NSMenuDelegate {
     }
 
     private var canDictate: Bool {
-        !accountBusy && (accountsEnabled == false || requestCredential != nil)
+        setupConfirmed && UserDefaults.standard.bool(forKey: setupCompletedKey) && !setup.isVisible &&
+            setupProbe == nil && !accountBusy && (accountsEnabled == false || requestCredential != nil)
     }
 
     private var requestCredential: DeviceCredential? {
@@ -591,7 +608,7 @@ final class AppController: NSObject, NSMenuDelegate {
     }
 
     private func refreshStatus() {
-        guard !active, !shuttingDown, !accountBusy, signInTask == nil, statusTask == nil else { return }
+        guard setupConfirmed, setupProbe == nil, !active, !shuttingDown, !accountBusy, signInTask == nil, statusTask == nil else { return }
         let generation = statusGeneration
         statusTask = Task { [weak self] in
             guard let self else { return }
@@ -622,6 +639,7 @@ final class AppController: NSObject, NSMenuDelegate {
                     : "Mac account: not required by this server"
                 self.accountItem.toolTip = nil
                 if enabled, requestCredential == nil {
+                    self.setupConnectionOK = false
                     self.setConnectionUnavailable("Connection: sign in on this Mac", detail: nil)
                     return
                 }
@@ -632,9 +650,11 @@ final class AppController: NSObject, NSMenuDelegate {
                 self.connectionItem.toolTip = nil
                 self.providerItem.title = "Provider: \(status.provider)"
                 self.providerItem.toolTip = status.credentialExpiresAt.map { "Credential expires: \($0)" }
+                self.setupConnectionOK = status.credentialAvailable
             } catch {
                 guard !Task.isCancelled, !self.shuttingDown, self.statusGeneration == generation else { return }
                 if self.handleRejectedCredential(error, credential: requestCredential) { return }
+                self.setupConnectionOK = false
                 self.setConnectionUnavailable("Connection: unavailable", detail: error.localizedDescription)
                 if self.accountsEnabled == nil {
                     self.accountItem.title = "Mac account: unable to check — refresh to retry"
@@ -652,9 +672,10 @@ final class AppController: NSObject, NSMenuDelegate {
     }
 
     @objc private func signInDevice() {
-        guard !active, !shuttingDown, accountsEnabled == true, credential == nil,
+        guard setupConfirmed, setupProbe == nil, !active, !shuttingDown, accountsEnabled == true, credential == nil,
               signInTask == nil, !accountBusy else { return }
         invalidateStatus()
+        setupAccountError = nil
         accountItem.title = "Mac account: starting sign-in…"
         signInTask = Task { [weak self] in
             guard let self else { return }
@@ -663,7 +684,8 @@ final class AppController: NSObject, NSMenuDelegate {
                 let attempt = try await self.api.startDeviceSignIn(challenge: proof.challenge)
                 try Task.checkCancellation()
                 self.accountItem.title = "Mac sign-in code: \(attempt.userCode)"
-                self.setMessage("In your browser, approve this Mac only if the code matches the VP menu.")
+                self.setMessage("In your browser, approve this Mac only if the code matches the Setup window or VP menu.")
+                self.updateMenu()
                 guard NSWorkspace.shared.open(attempt.browserURL) else { throw DeviceSignInError.browserUnavailable }
                 let newCredential = try await self.api.waitForDeviceCredential(attempt, verifier: proof.verifier)
                 try Task.checkCancellation()
@@ -680,6 +702,7 @@ final class AppController: NSObject, NSMenuDelegate {
                 self.setMessage("Signed in on this Mac.")
             } catch {
                 guard !Task.isCancelled, !self.shuttingDown else { return }
+                self.setupAccountError = "Sign-in failed: \(error.localizedDescription)"
                 self.setMessage("Mac sign-in failed: \(error.localizedDescription)")
             }
             self.accountBusy = false
@@ -701,7 +724,7 @@ final class AppController: NSObject, NSMenuDelegate {
     }
 
     @objc private func signOutDevice() {
-        guard !active, !shuttingDown, !accountBusy, let credential else { return }
+        guard setupProbe == nil, !active, !shuttingDown, !accountBusy, let credential else { return }
         invalidateStatus()
         accountBusy = true
         accountItem.title = "Mac account: signing out…"
@@ -740,6 +763,7 @@ final class AppController: NSObject, NSMenuDelegate {
         guard let credential, credential == self.requestCredential,
               case .backend(401, _) = error as? VoicepadError else { return false }
         invalidateStatus()
+        setupConnectionOK = false
         self.credential = nil
         accountBusy = true
         cancelActive(message: "Mac sign-in expired or was revoked. Sign in again from the VP menu.")
@@ -839,15 +863,152 @@ final class AppController: NSObject, NSMenuDelegate {
         feedback.enabled.toggle()
         soundItem.state = feedback.enabled ? .on : .off
     }
-    @objc private func permissions() { PermissionPresentation.show() }
+    private func configureSetup() {
+        setup.onConnect = { [weak self] in self?.connectSetup($0) }
+        setup.onAccount = { [weak self] in
+            guard let self else { return }
+            if self.signInTask == nil { self.signInDevice() } else { self.cancelDeviceSignIn() }
+        }
+        setup.onMicrophone = { [weak self] in self?.allowSetupMicrophone() }
+        setup.onAccessibility = { PermissionPresentation.openPrivacy("Privacy_Accessibility") }
+        setup.onMonitoring = { [weak self] in
+            guard let self else { return }
+            if !CGPreflightListenEventAccess() {
+                _ = CGRequestListenEventAccess()
+                if !CGPreflightListenEventAccess() { PermissionPresentation.openPrivacy("Privacy_ListenEvent") }
+            }
+            self.bindShortcut(.doubleCommand)
+        }
+        setup.onHoldShortcut = { [weak self] in self?.bindShortcut(.controlOptionSpace) }
+        setup.onRefresh = { [weak self] in
+            guard let self else { return }
+            if self.shortcut.preset == .doubleCommand && !self.shortcut.isArmed && ShortcutController.inputMonitoringAllowed {
+                self.bindShortcut(.doubleCommand)
+            }
+            self.renderSetup()
+            self.refreshStatus()
+        }
+        setup.onDone = { [weak self] in
+            guard let self else { return }
+            UserDefaults.standard.set(true, forKey: self.setupCompletedKey)
+            self.setMessage("Setup complete. Use your selected shortcut or Start Recording in the VP menu.")
+        }
+        setup.onVisibility = { [weak self] in self?.updateMenu() }
+    }
+
+    @objc private func showSetup() {
+        guard !active, !shuttingDown else {
+            setMessage("Stop the current recording or upload before opening Setup.")
+            return
+        }
+        setup.show(url: api.baseURL.absoluteString)
+    }
+
+    private func connectSetup(_ text: String) {
+        guard !active, !shuttingDown, !accountBusy, setupProbe == nil, signInTask == nil else { return }
+        let candidate: VoicepadAPI
+        do {
+            let url = try ServerConfiguration.userURL(text)
+            candidate = try VoicepadAPI(serverURL: url.absoluteString, session: networkSession)
+        } catch {
+            setupError = error.localizedDescription
+            renderSetup()
+            return
+        }
+        invalidateStatus()
+        setupError = nil
+        setupProbe = Task { [weak self] in
+            guard let self else { return }
+            defer {
+                self.setupProbe = nil
+                self.updateMenu()
+                self.refreshStatus()
+            }
+            do {
+                // Probe without credentials; verify the legacy status shape on older servers.
+                let requiresAccount = try await candidate.accountsEnabled()
+                if !requiresAccount { _ = try await candidate.status() }
+                try Task.checkCancellation()
+                guard !self.shuttingDown else { return }
+                let changed = self.api.baseURL.absoluteString != candidate.baseURL.absoluteString
+                if changed {
+                    self.credential = nil
+                    self.clearAccountData()
+                    self.keychain = DeviceKeychain(serverURL: candidate.baseURL)
+                    UserDefaults.standard.set(false, forKey: self.setupCompletedKey)
+                }
+                self.api = candidate
+                self.accountsEnabled = nil // Refresh restores only this URL's Keychain credential.
+                self.setupConnectionOK = false
+                self.setupAccountError = nil
+                self.setupConfirmed = true
+                UserDefaults.standard.set(candidate.baseURL.absoluteString, forKey: ServerConfiguration.preferenceKey)
+                self.setup.setAddress(candidate.baseURL.absoluteString)
+                self.accountItem.title = "Mac account: checking…"
+                self.setConnectionUnavailable("Connection: checking…", detail: nil)
+            } catch {
+                guard !Task.isCancelled, !self.shuttingDown else { return }
+                self.setupError = "Could not connect. Check the full server URL and your network. \(error.localizedDescription)"
+            }
+        }
+        updateMenu()
+    }
+
+    private func allowSetupMicrophone() {
+        guard !setupMicRequest else { return }
+        switch AVCaptureDevice.authorizationStatus(for: .audio) {
+        case .notDetermined:
+            setupMicRequest = true
+            renderSetup()
+            Task { [weak self] in
+                _ = await AVCaptureDevice.requestAccess(for: .audio)
+                guard let self else { return }
+                self.setupMicRequest = false
+                self.updateMenu()
+            }
+        case .denied:
+            PermissionPresentation.openPrivacy("Privacy_Microphone")
+        default: break
+        }
+    }
+
+    private func renderSetup() {
+        let mic = AVCaptureDevice.authorizationStatus(for: .audio)
+        let accountText: String
+        if let setupAccountError, signInTask == nil, credential == nil, accountsEnabled == true { accountText = setupAccountError }
+        else if signInTask != nil { accountText = accountItem.title + ". Approve only if the browser shows the same code. If access is pending, ask your administrator to approve it." }
+        else if !setupConfirmed { accountText = "Connect to a server to check whether sign-in is required." }
+        else { accountText = accountItem.title }
+        let serverText = setupError ?? (setupProbe != nil ? "Checking this server…" : !setupConfirmed
+            ? "Enter your server’s address, including its port or path, then click Connect."
+            : connectionItem.title + (connectionItem.toolTip.map { ". " + $0 } ?? ""))
+        let signInState = accountBusy || setupProbe != nil ? 0 : signInTask != nil ? 2 :
+            setupConfirmed && accountsEnabled == true && credential == nil ? 1 : 0
+        let readiness = OnboardingReadiness(serverConfirmed: setupConfirmed && setupConnectionOK && setupError == nil,
+                                            accountUsable: accountsEnabled == false || requestCredential != nil,
+                                            microphoneAllowed: mic == .authorized)
+        setup.render(server: serverText, account: accountText, connecting: setupProbe != nil || accountBusy,
+                     signInState: signInState, microphone: mic, microphoneRequesting: setupMicRequest,
+                     accessibility: TextInserter.isTrusted, monitoring: ShortcutController.inputMonitoringAllowed,
+                     shortcut: shortcut.preset?.title ?? "Not configured", doubleCommandSelected: shortcut.preset == .doubleCommand,
+                     shortcutArmed: shortcut.isArmed, canFinish: readiness.canFinish)
+    }
+
     @objc private func refreshConnection() { refreshStatus() }
-    @objc private func openDashboard() { NSWorkspace.shared.open(VoicepadAPI.serviceURL) }
-    @objc private func openAdmin() { NSWorkspace.shared.open(VoicepadAPI.serviceURL.appendingPathComponent("admin")) }
+    @objc private func openDashboard() {
+        guard setupConfirmed else { showSetup(); return }
+        NSWorkspace.shared.open(api.baseURL)
+    }
+    @objc private func openAdmin() {
+        guard setupConfirmed else { showSetup(); return }
+        NSWorkspace.shared.open(api.baseURL.appendingPathComponent("admin"))
+    }
     @objc private func quit() { NSApp.terminate(nil) }
 
     func shutdown() {
         guard !shuttingDown else { return }
         shuttingDown = true
+        setupProbe?.cancel()
         cancelActive()
         statusTask?.cancel()
         statusTask = nil

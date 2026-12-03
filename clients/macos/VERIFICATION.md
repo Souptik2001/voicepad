@@ -1,4 +1,8 @@
-# Voicepad for Mac 0.6.2 / build 15 — verification
+# Voicepad for Mac 0.7.0 / build 16 — verification
+
+## First-launch setup checks (0.7.0)
+
+On a real Mac, launch a fresh install. In the Setup window, try an invalid or unreachable URL, then connect to an HTTPS server with a port and subpath. Confirm the error stays in the window and an unsuccessful attempt does not replace the saved server. Approve browser sign-in with a matching device code. Grant microphone access; try enabling Accessibility and Input Monitoring in System Settings and returning to the window. Confirm optional permissions may be skipped and the hold shortcut plus Copy still work. Quit and relaunch to check that the server persists. Switch to a different server under VP → Setup… and verify the previous server’s credential, retry audio and last transcript are not reused.
 
 ## Executed on Linux
 

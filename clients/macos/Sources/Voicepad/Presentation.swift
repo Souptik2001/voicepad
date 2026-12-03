@@ -159,7 +159,7 @@ enum PermissionPresentation {
         }
     }
 
-    private static func openPrivacy(_ section: String) {
+    static func openPrivacy(_ section: String) {
         guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?\(section)") else { return }
         NSWorkspace.shared.open(url)
     }

@@ -66,10 +66,10 @@ Build from source on macOS 13+ with Apple developer tools providing Swift 5.9+:
 ```sh
 git clone https://github.com/Souptik2001/voicepad.git
 cd voicepad/clients/macos
-VOICEPAD_SERVER_URL='https://voicepad.your-tailnet.ts.net/' bash scripts/build.sh
+bash scripts/build.sh
 ```
 
-Use your own private server URL. The build default is `http://localhost:8791/`; a path-prefixed URL is optional only with a correctly configured prefix-stripping proxy. The script compiles directly with `swiftc` and produces `dist/Voicepad.app` for the current Mac's CPU, with a local ad-hoc signature—not an official signed or notarized release. Install the built app in Applications and grant microphone access. Input Monitoring enables double-Command detection; Accessibility enables guarded paste and global profile-number selection. Copy works without Accessibility.
+Install `dist/Voicepad.app` in Applications, then launch it. The **Setup** window lets you enter your server URL, sign in if required, and grant microphone access. A path-prefixed URL requires a correctly configured prefix-stripping proxy. Setup also explains optional permissions: Input Monitoring enables double-Command detection; Accessibility enables guarded paste and global profile-number selection. Copy works without Accessibility. Reopen **VP → Setup…** to edit your server or revisit permissions. The build uses a local ad-hoc signature and is not notarized.
 
 The default shortcut is double-tap the same Command key to start, then double-tap again to stop. Hold-to-record alternatives and menu controls are also available. See the [Mac client documentation](clients/macos/README.md) for permissions, paste safeguards, and real-device acceptance checks. Portable core tests do not prove that an Apple SDK build or editor integration works.
 

@@ -92,7 +92,9 @@ public struct VoicepadAPI: Sendable {
     }
 
     public func status(credential: DeviceCredential? = nil) async throws -> BackendStatus {
-        try await send(request(path: "api/status", method: "GET", credential: credential), as: BackendStatus.self)
+        var statusRequest = try request(path: "api/status", method: "GET", credential: credential)
+        statusRequest.timeoutInterval = 10
+        return try await send(statusRequest, as: BackendStatus.self)
     }
 
     public func profiles(credential: DeviceCredential? = nil) async throws -> [VoicepadProfile] {

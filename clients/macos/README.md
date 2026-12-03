@@ -1,4 +1,4 @@
-# Voicepad for Mac 0.6.2 (build 15)
+# Voicepad for Mac 0.7.0 (build 16)
 
 Native menu-bar dictation client for a self-hosted Voicepad server. This directory contains source, not a precompiled or notarized application. See [VERIFICATION.md](VERIFICATION.md) for tested boundaries and outstanding real-Mac checks.
 
@@ -18,18 +18,10 @@ From a checkout:
 ```sh
 git clone https://github.com/Souptik2001/voicepad.git
 cd voicepad/clients/macos
-VOICEPAD_SERVER_URL='https://your-host/' bash scripts/build.sh
-```
-
-For a server running on the same Mac at port 8791, omit the environment variable:
-
-```sh
 bash scripts/build.sh
 ```
 
-The default is **`http://localhost:8791/`**, never an Internet service. For a reverse-proxy subpath, use `VOICEPAD_SERVER_URL='https://your-host/voicepad/'`.
-
-`VOICEPAD_SERVER_URL` is **build-time configuration**, not a runtime environment setting or preference UI. The script validates it before compilation, normalizes a missing trailing slash, and writes `VoicepadServerURL` into the staged app's `Info.plist` using Python's `plistlib`. It does not modify the source plist. Rebuild to change servers. The same bundle setting supplies API requests and the **Open Dashboard** / **Open Admin** menu actions.
+The app prompts for the server during setup; no build flag or rebuild is needed to change it. The initial suggestion is **`http://localhost:8791/`**, never an Internet service. Enter the full address, including a nonstandard port or proxy subpath if required. `VOICEPAD_SERVER_URL` remains an optional build-time way to prefill the suggestion when shipping a bundle. An explicitly connected server is saved on the Mac and takes precedence over the bundle suggestion. The selected URL also supplies the **Open Dashboard** and **Open Admin** menu actions.
 
 URLs must be absolute HTTPS URLs, except HTTP is permitted for `localhost`, canonical `127.x.x.x` loopback addresses, and `[::1]`. Remote LAN servers also require HTTPS. Credentials/userinfo, query strings, fragments (including empty `?`/`#`), whitespace, backslashes, invalid ports and malformed percent escapes are rejected. Use ASCII hostnames (punycode for international names) and percent-encoded paths. Subpaths are preserved. An explicitly empty environment value is invalid, not a request to use the default. An absent bundle key defaults to loopback; an invalid present key fails closed.
 
@@ -38,9 +30,9 @@ The script compiles directly with `swiftc`, statically links the core, assembles
 ## Install and use
 
 1. Quit any running Voicepad and drag `dist/Voicepad.app` into Applications. Open that copy; look for **VP** in the menu bar.
-2. If your server has Voicepad accounts enabled, choose **VP → Sign In on This Mac…**. Sign in in your default browser, match the code shown in the VP menu, and approve the Mac. Servers with accounts disabled (including older private servers) don't require this step. Use **Open Dashboard** and **Open Admin** for browser tasks. Mac sign-in does not sign you into a separate access proxy or connect the server's transcription provider.
-3. Allow microphone access when recording. Use **Enable Double-Command Detection…** to explicitly request Input Monitoring, then double-tap the same Command key to start and double-tap again to stop. Alternatively choose a hold-to-record Carbon shortcut or use the menu.
-4. Accessibility is optional for automatic insertion and global profile number selection. Without it, click the nonactivating profile chips and use Copy. Grant permissions to the installed app, not a temporary build path.
+2. In the **Setup** window, enter the full private server URL and click **Connect**. If the server requires it, click **Sign In in Browser**, match the device code, and approve the Mac. Servers with accounts disabled skip sign-in. The Mac flow does not connect upstream provider accounts or sign you into a separate access proxy.
+3. Click **Allow Microphone**. Optionally use the Setup buttons to open Accessibility settings (for automatic paste) and enable Input Monitoring (for double-tap Command). Without those optional grants, choose **Use Hold Shortcut** and copy transcripts manually. Grant permissions to the installed app, not a temporary build path. Use **Recheck Setup** after returning from System Settings if the status has not updated.
+4. Click **Done** when setup is ready. You can change the server and revisit permissions under **VP → Setup…** without rebuilding.
 5. If macOS blocks an ad-hoc build, inspect the per-app Privacy & Security warning and use **Open Anyway** only if you trust the source. Never disable Gatekeeper globally. Managed Macs may disallow this exception. Rebuilding can require regranting permissions.
 
 ### Audio feedback and quicker dismissal
@@ -63,7 +55,7 @@ Recordings are bounded to **10 minutes / 25 MiB** (AAC capture stops at 599.8 se
 
 The Mac stores only its device credential in the local macOS Keychain, scoped to the full configured server URL (including its subpath). Browser cookies, email codes, and provider credentials are not stored in the app. **Sign Out of This Mac** removes the local credential and attempts server revocation; it does not end your browser session. The menu reports if revocation could not be confirmed. A revoked or expired device credential requires new browser approval. If Keychain access was denied after rebuilding or replacing the app, check the permission prompt and refresh connection status to retry.
 
-Audio goes to the server selected at build time and from there to its configured provider. The default loopback URL does not make a server available; you must run one. Protect remote deployments with a trusted private network or appropriate authenticated access controls. HTTPS encrypts transport; it is not authorization. Do not expose an unprotected no-key server to the public Internet or embed secrets in the URL.
+Audio goes to the server selected in Setup and from there to its configured provider. Switching servers clears retained audio, transcript, and current account state; Keychain credentials remain scoped to their original server. The default loopback URL does not make a server available; you must run one. Protect remote deployments with a trusted private network or appropriate authenticated access controls. HTTPS encrypts transport; it is not authorization. Do not expose an unprotected no-key server to the public Internet or embed secrets in the URL.
 
 Provider account tokens stay on the server. Experimental first-party/subscription provider integrations can change or stop working and do not imply permission to resell or share subscription access. Each operator must check current provider terms and their own authorization. The app makes no model, quota, accuracy or retention guarantee. Treat failed audio retained for explicit Retry as sensitive; discard it when no longer needed. Test with nonsensitive recordings first.
 

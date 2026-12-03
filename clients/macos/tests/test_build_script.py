@@ -85,8 +85,8 @@ else:sys.exit(1)
     def test_release_bundle_metadata(self):
         import plistlib
         info=plistlib.loads((SOURCE/'Resources/Info.plist').read_bytes())
-        self.assertEqual(info['CFBundleShortVersionString'],'0.6.2')
-        self.assertEqual(info['CFBundleVersion'],'15')
+        self.assertEqual(info['CFBundleShortVersionString'],'0.7.0')
+        self.assertEqual(info['CFBundleVersion'],'16')
         self.assertEqual(info.get('VoicepadServerURL'),'http://localhost:8791/')
         ats=info.get('NSAppTransportSecurity',{})
         self.assertIs(ats.get('NSAllowsLocalNetworking'),True)
