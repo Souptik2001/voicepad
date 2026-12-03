@@ -44,8 +44,7 @@ final class SetupWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         window.title = "Voicepad Setup"
         window.isReleasedWhenClosed = false
         window.delegate = self
-        window.contentView?.appearance = NSAppearance(named: .aqua)
-        window.backgroundColor = NSColor(srgbRed: 0.987, green: 0.98, blue: 0.96, alpha: 1)
+        // Keep the native window surface and controls on the same system appearance.
         address.placeholderString = "https://your-server.example/voicepad/"
         address.setAccessibilityLabel("Voicepad server URL")
         address.delegate = self

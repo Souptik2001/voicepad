@@ -1,4 +1,6 @@
-# Voicepad for Mac 0.7.0 / build 16 — verification
+# Voicepad for Mac 0.7.1 / build 17 — verification
+
+Open Setup in macOS Light and Dark appearances. While the window is open, switch appearances and check the headings, help text, URL field, and enabled and disabled buttons against the window background. The portable source guard prevents mixing fixed surfaces with adaptive controls but does not render the native window.
 
 ## First-launch setup checks (0.7.0)
 

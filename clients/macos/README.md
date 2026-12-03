@@ -1,4 +1,4 @@
-# Voicepad for Mac 0.7.0 (build 16)
+# Voicepad for Mac 0.7.1 (build 17)
 
 Native menu-bar dictation client for a self-hosted Voicepad server. This directory contains source, not a precompiled or notarized application. See [VERIFICATION.md](VERIFICATION.md) for tested boundaries and outstanding real-Mac checks.
 
