@@ -10,12 +10,13 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./styles.css">
   <script type="module" src="./usage.mjs"></script>
+  <script type="module" src="./account.mjs"></script>
 </head>
 <body>
   <div class="shell usage-shell">
     <header class="masthead">
       <a class="wordmark" href="./" aria-label="Voicepad home"><span class="brand-mark" aria-hidden="true">v.</span>Voicepad</a>
-      <nav class="masthead-links" aria-label="Main navigation"><a class="badge admin-link" href="./">Your words</a><a class="badge admin-link" href="./admin">Administration</a></nav>
+      <nav class="masthead-links" aria-label="Main navigation"><a class="badge admin-link" href="./">Your words</a><a id="provider-nav-link" class="badge admin-link" href="./admin">Administration</a><a id="account-nav-link" class="badge admin-link" href="./account" hidden>Account</a></nav>
     </header>
     <main>
       <section class="intro" aria-labelledby="title">

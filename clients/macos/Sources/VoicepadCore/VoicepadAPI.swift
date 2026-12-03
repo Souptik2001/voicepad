@@ -64,7 +64,7 @@ public struct VoicepadAPI: Sendable {
         catch { fatalError("Invalid VoicepadServerURL in application bundle. Rebuild with a valid VOICEPAD_SERVER_URL.") }
     }()
     let session: URLSession
-    private let baseURL: URL
+    public let baseURL: URL
 
     private static let safeSession: URLSession = {
         let config = URLSessionConfiguration.ephemeral
@@ -91,12 +91,12 @@ public struct VoicepadAPI: Sendable {
         self.session = session === URLSession.shared ? Self.safeSession : session
     }
 
-    public func status() async throws -> BackendStatus {
-        try await send(request(path: "api/status", method: "GET"), as: BackendStatus.self)
+    public func status(credential: DeviceCredential? = nil) async throws -> BackendStatus {
+        try await send(request(path: "api/status", method: "GET", credential: credential), as: BackendStatus.self)
     }
 
-    public func profiles() async throws -> [VoicepadProfile] {
-        var request = request(path: "api/profiles", method: "GET")
+    public func profiles(credential: DeviceCredential? = nil) async throws -> [VoicepadProfile] {
+        var request = try request(path: "api/profiles", method: "GET", credential: credential)
         request.timeoutInterval = 5
         let envelope = try await send(request, as: ProfileEnvelope.self)
         return try VoicepadProfile.validated(envelope.profiles)
@@ -104,14 +104,15 @@ public struct VoicepadAPI: Sendable {
 
     private struct ProfileEnvelope: Decodable { let profiles: [VoicepadProfile] }
 
-    public func transcribe(audio: Data, mimeType: String, profileSlot: Int? = nil) async throws -> Transcript {
+    public func transcribe(audio: Data, mimeType: String, profileSlot: Int? = nil,
+                           credential: DeviceCredential? = nil) async throws -> Transcript {
         if let profileSlot, !(1...9).contains(profileSlot) { throw VoicepadError.invalidProfileSlot }
         let supportedTypes: Set<String> = ["audio/webm", "audio/mp4", "audio/wav", "audio/x-wav",
                                            "audio/mpeg", "audio/ogg", "audio/aac", "video/mp4"]
         guard supportedTypes.contains(mimeType) else { throw VoicepadError.unsupportedMIMEType }
         guard !audio.isEmpty else { throw VoicepadError.emptyAudio }
         guard audio.count <= RecordingLimits.maximumBytes else { throw VoicepadError.audioTooLarge }
-        var request = request(path: "api/transcribe", method: "POST")
+        var request = try request(path: "api/transcribe", method: "POST", credential: credential)
         // Upload/decode + audio provider (including one refresh retry) + formatting.
         request.timeoutInterval = RecordingLimits.requestTimeout
         request.httpBody = audio
@@ -120,11 +121,11 @@ public struct VoicepadAPI: Sendable {
         return try await send(request, as: Transcript.self)
     }
 
-    private func send<T: Decodable>(_ request: URLRequest, as type: T.Type) async throws -> T {
+    func send<T: Decodable>(_ request: URLRequest, as type: T.Type, showServerError: Bool = true) async throws -> T {
         let (data, response) = try await session.data(for: request)
         guard let response = response as? HTTPURLResponse else { throw VoicepadError.invalidResponse }
         guard response.statusCode == 200 else {
-            let message = (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error
+            let message = showServerError ? (try? JSONDecoder().decode(ErrorBody.self, from: data))?.error : nil
             throw VoicepadError.backend(statusCode: response.statusCode, message: Self.safeMessage(message))
         }
         do {
@@ -146,12 +147,18 @@ public struct VoicepadAPI: Sendable {
         return String(clean.prefix(300))
     }
 
-    private func request(path: String, method: String) -> URLRequest {
+    func request(path: String, method: String, credential: DeviceCredential? = nil) throws -> URLRequest {
         var request = URLRequest(url: baseURL.appendingPathComponent(path),
                                  cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 90)
         request.httpMethod = method
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("voicepad", forHTTPHeaderField: "X-Requested-With")
+        if let credential {
+            guard credential.serverURL.absoluteString == baseURL.absoluteString else {
+                throw DeviceSignInError.serverMismatch
+            }
+            request.setValue("Bearer " + credential.token, forHTTPHeaderField: "Authorization")
+        }
         return request
     }
 }

@@ -10,12 +10,13 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./styles.css">
   <script type="module" src="./app.mjs"></script>
+  <script type="module" src="./account.mjs"></script>
 </head>
 <body>
   <div class="shell">
     <header class="masthead">
       <a class="wordmark" href="./" aria-label="Voicepad home"><span class="brand-mark" aria-hidden="true">v.</span>Voicepad</a>
-      <nav class="masthead-links" aria-label="Main navigation"><a class="badge admin-link" href="./profiles">Profiles</a><a class="badge admin-link" href="./usage">Usage</a><a class="badge admin-link" href="./admin">Administration <span aria-hidden="true">↗</span></a></nav>
+      <nav class="masthead-links" aria-label="Main navigation"><a class="badge admin-link" href="./profiles">Profiles</a><a class="badge admin-link" href="./usage">Usage</a><a id="provider-nav-link" class="badge admin-link" href="./admin">Administration <span aria-hidden="true">↗</span></a><a id="account-nav-link" class="badge admin-link" href="./account" hidden>Account</a></nav>
     </header>
     <main>
       <section class="intro" aria-labelledby="title">
@@ -24,7 +25,8 @@
         <p class="subtitle">From a passing thought to words on the page.<br class="desktop-break"> Record a little. Make it your own.</p>
       </section>
       <p id="secure-warning" class="notice" role="status" hidden></p>
-      <p class="notice tailnet-note"><strong>Private Tailnet only.</strong> Any permitted Tailnet peer reaching this service can use transcription and Administration. No access key or separate app login. Do not expose this service to the public internet.</p>
+      <p id="legacy-access-note" class="notice tailnet-note"><strong>Private Tailnet only.</strong> Any permitted Tailnet peer reaching this service can use transcription and Administration. No access key or separate app login. Do not expose this service to the public internet.</p>
+      <p id="pilot-access-note" class="notice tailnet-note" hidden><strong>Private Tailnet pilot.</strong> Transcription is available to approved Voicepad accounts. Do not expose this service to the public internet.</p>
       <div class="workspace">
         <section id="recorder-panel" class="recorder-panel" aria-labelledby="record-title" data-phase="idle">
           <div class="panel-top"><h2 id="record-title">Your voice</h2><span class="limit">10 min max</span></div>

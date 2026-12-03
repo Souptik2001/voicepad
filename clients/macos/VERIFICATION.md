@@ -42,6 +42,8 @@ Use nonsensitive speech and your own self-hosted server.
 
 - [ ] Run `swift test --jobs 2`, Python checks and `bash scripts/build.sh` on macOS; inspect bundle version and `VoicepadServerURL`, launch the Applications copy and check ad-hoc signing/Gatekeeper behavior.
 - [ ] Build once with the local default and once with an HTTPS subpath. Verify status, profiles, audio upload and Dashboard/Admin actions all use the intended server. Redirects must fail rather than forward audio.
+- [ ] Against an accounts-enabled server, confirm signed-out recording is blocked; sign in through the default browser, match the code, approve, and verify authenticated status, profiles, and transcription. Cancel an approval, let one expire, and verify neither signs the Mac in. An accounts-disabled server must still work without signing in.
+- [ ] Relaunch the same app and confirm Keychain restores sign-in. Rebuild against a second HTTPS host or subpath and verify the first credential is not used there. Test Keychain denial and retry, sign-out with and without network connectivity, server-side revocation, and that the browser stays signed in after Mac sign-out.
 - [ ] Verify microphone grant, denial, retry and cancellation during a pending prompt. Sleep, lock and quit must stop capture.
 - [ ] Explicitly enable Input Monitoring; test same-key double-Command start/stop. Normal shortcuts, mixed keys, clicks, held/slow taps and Secure Input must not cause accidental capture. Test Carbon fallback without Input Monitoring.
 - [ ] Check HUD/profile-chip rendering, long/Unicode names, all nine fixed slots plus Raw, multiple displays, VoiceOver and Reduce Motion/Transparency. Chip clicks must not steal focus.

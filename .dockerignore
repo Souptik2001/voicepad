@@ -2,6 +2,8 @@
 **
 !requirements.txt
 !app.py
+!account_config.py
+!accounts.py
 !oauth.py
 !metrics.py
 !profiles.py

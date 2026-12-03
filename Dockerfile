@@ -3,7 +3,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -r
 WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && useradd --uid 1000 --create-home app
-COPY app.py oauth.py metrics.py profiles.py formatter.py formatting_metrics.py ./
+COPY app.py account_config.py accounts.py oauth.py metrics.py profiles.py formatter.py formatting_metrics.py ./
 COPY static ./static
 USER 1000:1000
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 TMPDIR=/tmp

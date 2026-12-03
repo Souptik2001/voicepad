@@ -38,7 +38,7 @@ The script compiles directly with `swiftc`, statically links the core, assembles
 ## Install and use
 
 1. Quit any running Voicepad and drag `dist/Voicepad.app` into Applications. Open that copy; look for **VP** in the menu bar.
-2. Use **Open Dashboard** / **Open Admin / Sign In** to inspect your configured server. The client embeds no provider credentials and does not authenticate to an Internet-facing proxy for you.
+2. If your server has Voicepad accounts enabled, choose **VP → Sign In on This Mac…**. Sign in in your default browser, match the code shown in the VP menu, and approve the Mac. Servers with accounts disabled (including older private servers) don't require this step. Use **Open Dashboard** and **Open Admin** for browser tasks. Mac sign-in does not sign you into a separate access proxy or connect the server's transcription provider.
 3. Allow microphone access when recording. Use **Enable Double-Command Detection…** to explicitly request Input Monitoring, then double-tap the same Command key to start and double-tap again to stop. Alternatively choose a hold-to-record Carbon shortcut or use the menu.
 4. Accessibility is optional for automatic insertion and global profile number selection. Without it, click the nonactivating profile chips and use Copy. Grant permissions to the installed app, not a temporary build path.
 5. If macOS blocks an ad-hoc build, inspect the per-app Privacy & Security warning and use **Open Anyway** only if you trust the source. Never disable Gatekeeper globally. Managed Macs may disallow this exception. Rebuilding can require regranting permissions.
@@ -60,6 +60,8 @@ Automatic insertion verifies the original app and editable nonsecure field are s
 Recordings are bounded to **10 minutes / 25 MiB** (AAC capture stops at 599.8 seconds to allow encoder padding). Upload requests allow 330 seconds and the session resource cap is 360 seconds. Profiles retain a five-second lookup deadline. Transport is ephemeral, does not store credentials/cookies, and rejects redirects, including same-host redirects. Configure the final server route rather than relying on a redirect.
 
 ## Privacy and hosting boundary
+
+The Mac stores only its device credential in the local macOS Keychain, scoped to the full configured server URL (including its subpath). Browser cookies, email codes, and provider credentials are not stored in the app. **Sign Out of This Mac** removes the local credential and attempts server revocation; it does not end your browser session. The menu reports if revocation could not be confirmed. A revoked or expired device credential requires new browser approval. If Keychain access was denied after rebuilding or replacing the app, check the permission prompt and refresh connection status to retry.
 
 Audio goes to the server selected at build time and from there to its configured provider. The default loopback URL does not make a server available; you must run one. Protect remote deployments with a trusted private network or appropriate authenticated access controls. HTTPS encrypts transport; it is not authorization. Do not expose an unprotected no-key server to the public Internet or embed secrets in the URL.
 

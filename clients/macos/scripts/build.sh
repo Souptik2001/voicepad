@@ -43,7 +43,7 @@ printf 'Building native Voicepad app for this Mac…\n'
 xcrun swiftc -swift-version 5 -sdk "$SDK" -target "$TARGET" -O \
   -parse-as-library -module-name Voicepad -I "$WORK" \
   "${APP_SOURCES[@]}" "$WORK/libVoicepadCore.a" \
-  -framework AppKit -framework AVFoundation -framework Carbon -framework ApplicationServices \
+  -framework AppKit -framework AVFoundation -framework Carbon -framework ApplicationServices -framework Security \
   -o "$WORK/Voicepad"
 if [[ ! -f "$WORK/Voicepad" ]]; then
   printf 'Compiler did not produce the Voicepad executable.\n' >&2; exit 1

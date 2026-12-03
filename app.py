@@ -5,6 +5,7 @@ import hmac
 import io
 import json
 import os
+import re
 import subprocess
 import tempfile
 import time
@@ -15,7 +16,7 @@ from pathlib import Path
 
 import httpx
 from fastapi import FastAPI, Request, HTTPException
-from fastapi.responses import JSONResponse, FileResponse
+from fastapi.responses import JSONResponse, FileResponse, RedirectResponse
 from starlette.concurrency import run_in_threadpool
 
 ROOT = Path(__file__).parent
@@ -45,11 +46,13 @@ def normalize_audio(body):
         return audio, duration
 
 
-def create_app(state_dir=None, transport=None, auth_transport=None, public_origin=None):
+def create_app(state_dir=None, transport=None, auth_transport=None, public_origin=None, *, mail_transport=None):
     from contextlib import asynccontextmanager
+    from account_config import AccountConfig
     from oauth import CodexAuth, AuthFailure
     from metrics import UsageMetrics
     from profiles import Profiles, ProfileError, validate_profile
+    account_config = AccountConfig.from_environment(mail_transport)
     state_root = Path(state_dir or os.environ.get('VOICEPAD_STATE_DIR', '/data'))
     auth = CodexAuth(state_root, transport=auth_transport or transport)
     metrics = UsageMetrics(state_root / 'metrics.json')
@@ -69,6 +72,22 @@ def create_app(state_dir=None, transport=None, auth_transport=None, public_origi
         origin.port
     except ValueError:
         raise ValueError('VOICEPAD_PUBLIC_ORIGIN contains an invalid port.') from None
+    accounts = None
+    legacy_redirect = None
+    mode = os.environ.get('VOICEPAD_ACCOUNTS', '0')
+    if mode not in ('0','1'):
+        raise ValueError('VOICEPAD_ACCOUNTS must be 0 or 1.')
+    if mode == '1':
+        if origin.scheme != 'https':
+            raise ValueError('Account mode requires HTTPS.')
+        from accounts import Accounts
+        base_path = os.environ.get('VOICEPAD_BASE_PATH', '')
+        if base_path and not re.fullmatch(r'/[A-Za-z0-9_-]+', base_path):
+            raise ValueError('VOICEPAD_BASE_PATH must be empty or a single path without a trailing slash.')
+        accounts = Accounts(state_root, account_config, base_path)
+        legacy_redirect = os.environ.get('VOICEPAD_LEGACY_REDIRECT_HOST') or None
+        if legacy_redirect and (legacy_redirect != origin.hostname or not base_path or not origin.port or origin.port == 443):
+            raise ValueError('Legacy redirect requires the same hostname, a base path, and a separate HTTPS port.')
 
     @asynccontextmanager
     async def lifespan(app):
@@ -82,6 +101,8 @@ def create_app(state_dir=None, transport=None, auth_transport=None, public_origi
     allowed_hosts = [urlsplit(public_origin).hostname, '127.0.0.1', 'localhost', 'testserver']
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[host for host in allowed_hosts if host])
     app.state.auth = auth
+    app.state.account_config = account_config
+    app.state.accounts = accounts
     app.state.busy = False
     app.state.requests = []
     app.state.last_login = 0
@@ -93,7 +114,14 @@ def create_app(state_dir=None, transport=None, auth_transport=None, public_origi
     @app.middleware('http')
     async def security(request: Request, call_next):
         response = None
-        # Tailnet is the access boundary; retain CSRF protection without a key gate.
+        # Serve preserves the requested Host including the nonstandard HTTPS port.
+        # Default-port bookmarks on the shared host serve no application content.
+        if legacy_redirect and accounts and request.headers.get('host','').lower() in (legacy_redirect, legacy_redirect+':443'):
+            if request.method in ('GET','HEAD') and not request.url.path.startswith('/api/'):
+                response = RedirectResponse(public_origin+accounts.base+'/',303)
+            else:
+                response = error('Use the private Voicepad URL on the new port.', 'endpoint_moved', 403)
+        # Exact origin validation is independent of account authorization.
         origin = request.headers.get('origin')
         if origin and origin != public_origin:
             response = error('Cross-origin access is not permitted.', 'invalid_origin', 403)
@@ -102,6 +130,9 @@ def create_app(state_dir=None, transport=None, auth_transport=None, public_origi
         if request.url.path.startswith('/api/') and request.method not in ('GET', 'HEAD'):
             if request.headers.get('x-requested-with') != 'voicepad':
                 response = error('Invalid request origin.', 'invalid_request', 403)
+        if response is None and accounts:
+            request.state.account = accounts.authenticate(request)
+            response = accounts.restriction(request)
         if response is None:
             response = await call_next(request)
         response.headers.update({'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
@@ -109,6 +140,20 @@ def create_app(state_dir=None, transport=None, auth_transport=None, public_origi
                                  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; media-src 'self' blob:; object-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
                                  'Permissions-Policy': 'microphone=(self), camera=(), geolocation=()'})
         return response
+
+    def user_storage(request):
+        if not accounts or request.state.account['admin']:
+            return profiles, metrics, formatting_metrics
+        directory = accounts.state_root(state_root, request.state.account)
+        return Profiles(directory / 'profiles.json'), UsageMetrics(directory / 'metrics.json'), FormattingMetrics(directory / 'formatting-metrics.json')
+
+    @app.api_route('/api/account/{operation:path}', methods=['GET','POST','PUT','DELETE'])
+    async def account_api(operation: str, request: Request):
+        if accounts:
+            return await accounts.dispatch(request, operation)
+        if operation == 'config' and request.method == 'GET':
+            return {'enabled':False}
+        return error('Accounts are not enabled.', 'not_found', 404)
 
     @app.get('/healthz')
     async def health():
@@ -127,7 +172,8 @@ def create_app(state_dir=None, transport=None, auth_transport=None, public_origi
         return JSONResponse({'code':'profiles_unavailable','error':str(exc)},status_code=503)
 
     @app.get('/api/profiles')
-    async def list_profiles():
+    async def list_profiles(request: Request):
+        profiles, _, _ = user_storage(request)
         return profiles.snapshot()
 
     @app.put('/api/profiles/{slot}')
@@ -144,16 +190,19 @@ def create_app(state_dir=None, transport=None, auth_transport=None, public_origi
             validate_profile(slot, **data)
         except (ValueError,TypeError) as exc:
             raise HTTPException(422, detail={'code':'invalid_profile','message':str(exc)}) from None
+        profiles, _, _ = user_storage(request)
         return profiles.save(slot,data)
 
     @app.delete('/api/profiles/{slot}')
-    async def delete_profile(slot: int):
+    async def delete_profile(slot: int, request: Request):
+        profiles, _, _ = user_storage(request)
         if not 1 <= slot <= 9:
             raise HTTPException(422, detail={'code':'invalid_profile','message':'Choose a profile slot from 1 to 9.'})
         return profiles.save(slot)
 
     @app.get('/api/metrics')
-    async def usage_metrics():
+    async def usage_metrics(request: Request):
+        _, metrics, formatting_metrics = user_storage(request)
         return {**metrics.snapshot(), 'formatting':formatting_metrics.snapshot()}
 
     @app.get('/api/admin/status')
@@ -185,6 +234,7 @@ def create_app(state_dir=None, transport=None, auth_transport=None, public_origi
 
     @app.post('/api/transcribe')
     async def transcribe(request: Request):
+        profiles, metrics, formatting_metrics = user_storage(request)
         if request.headers.get('x-requested-with') != 'voicepad':
             return error('Invalid request origin.', 'invalid_request', 403)
         if request.headers.get('content-type', '').split(';')[0].lower() not in ALLOWED_TYPES:
@@ -294,7 +344,11 @@ def create_app(state_dir=None, transport=None, auth_transport=None, public_origi
 
     @app.get('/{filename}')
     async def static(filename: str):
-        if filename not in {'app.mjs', 'core.mjs', 'admin.mjs', 'usage.mjs', 'profiles.mjs', 'styles.css', 'favicon.svg'}:
+        if filename in {'login','account'}:
+            if not accounts:
+                return RedirectResponse('./',303)
+            return FileResponse(ROOT / 'static' / f'{filename}.html')
+        if filename not in {'app.mjs', 'core.mjs', 'admin.mjs', 'usage.mjs', 'profiles.mjs', 'styles.css', 'favicon.svg','account.mjs','account.css'}:
             return error('Not found.', 'not_found', 404)
         return FileResponse(ROOT / 'static' / filename)
 

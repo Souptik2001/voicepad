@@ -67,6 +67,128 @@ final class VoicepadAPITests: XCTestCase {
         XCTAssertThrowsError(try VoicepadAPI(serverURL: "http://your-host/", session: session))
     }
 
+    func testDeviceSignInKeepsVerifierAndBearerOnConfiguredServer() async throws {
+        let api = try VoicepadAPI(serverURL: "https://voicepad.example/subpath", session: session)
+        for (status, body, expected) in [(200, #"{"enabled":true}"#, true), (200, #"{"enabled":false}"#, false), (404, "{}", false)] {
+            respond(body, status: status) { request in
+                XCTAssertEqual(request.url?.path, "/subpath/api/account/config")
+                XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+            }
+            let enabled = try await api.accountsEnabled()
+            XCTAssertEqual(enabled, expected)
+        }
+        respond("{}", status: 500)
+        do { _ = try await api.accountsEnabled(); XCTFail("Unexpected legacy fallback") } catch {}
+
+        let challenge = String(repeating: "a", count: 43)
+        let verifier = String(repeating: "b", count: 43)
+        respond(#"{"device_code":"opaque-device","user_code":"ABCD012345","verification_uri":"https://wrong.example/"}"#) { request in
+            XCTAssertEqual(request.url?.path, "/subpath/api/account/device/start")
+            XCTAssertEqual(request.httpMethod, "POST")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "X-Requested-With"), "voicepad")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Content-Type"), "application/json")
+            XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+            let body = try? JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: String]
+            XCTAssertEqual(body, ["challenge": challenge])
+        }
+        let attempt = try await api.startDeviceSignIn(challenge: challenge)
+        XCTAssertEqual(attempt.browserURL.absoluteString, "https://voicepad.example/subpath/login?device=ABCD012345")
+        XCTAssertEqual(attempt.userCode, "ABCD012345")
+        for code in [403, 409] {
+            respond("{}", status: code)
+            let pending = try await api.pollDeviceSignIn(attempt, verifier: verifier)
+            XCTAssertNil(pending)
+        }
+        respond(#"{"token":"vp_device_example"}"#) { request in
+            XCTAssertEqual(request.url?.path, "/subpath/api/account/device/token")
+            XCTAssertEqual(request.httpMethod, "POST")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "X-Requested-With"), "voicepad")
+            XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+            let body = try? JSONSerialization.jsonObject(with: request.httpBody ?? Data()) as? [String: String]
+            XCTAssertEqual(body, ["device_code": "opaque-device", "verifier": verifier])
+        }
+        let result = try await api.pollDeviceSignIn(attempt, verifier: verifier)
+        let credential = try XCTUnwrap(result)
+        respond(#"{"credential_available":true,"provider":"codex-subscription"}"#) { request in
+            XCTAssertEqual(request.url?.path, "/subpath/api/status")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer vp_device_example")
+        }
+        _ = try await api.status(credential: credential)
+        respond(#"{"profiles":[]}"#) { request in
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer vp_device_example")
+        }
+        _ = try await api.profiles(credential: credential)
+        respond(#"{"text":"ok"}"#) { request in
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer vp_device_example")
+        }
+        _ = try await api.transcribe(audio: Data([1]), mimeType: "audio/mp4", credential: credential)
+        respond(#"{"ok":true}"#) { request in
+            XCTAssertEqual(request.url?.path, "/subpath/api/account/logout")
+            XCTAssertEqual(request.httpMethod, "POST")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "X-Requested-With"), "voicepad")
+            XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer vp_device_example")
+        }
+        try await api.revokeDeviceCredential(credential)
+        respond("{}", status: 401)
+        try await api.revokeDeviceCredential(credential)
+
+        StubURLProtocol.handler = { _ in XCTFail("Cross-server credential reached transport"); throw URLError(.badURL) }
+        for otherURL in ["https://other.example/subpath", "https://voicepad.example/another"] {
+            let other = try VoicepadAPI(serverURL: otherURL, session: session)
+            do { _ = try await other.profiles(credential: credential); XCTFail("Expected server mismatch") }
+            catch { XCTAssertEqual(error as? DeviceSignInError, .serverMismatch) }
+            do { _ = try await other.pollDeviceSignIn(attempt, verifier: verifier); XCTFail("Expected server mismatch") }
+            catch { XCTAssertEqual(error as? DeviceSignInError, .serverMismatch) }
+        }
+        respond("{}", status: 410)
+        do { _ = try await api.pollDeviceSignIn(attempt, verifier: verifier); XCTFail("Expected expiration") }
+        catch { XCTAssertEqual(error as? DeviceSignInError, .expired) }
+        respond(#"{"token":"unsafe\r\nheader"}"#)
+        do { _ = try await api.pollDeviceSignIn(attempt, verifier: verifier); XCTFail("Accepted malformed token") }
+        catch { XCTAssertEqual(error as? VoicepadError, .invalidResponse) }
+    }
+
+    func testDevicePollingReturnsCredentialAfterPendingResponse() async throws {
+        let api = try VoicepadAPI(serverURL: "https://voicepad.example", session: session)
+        respond(#"{"device_code":"opaque","user_code":"ABCD012345","interval":1,"expires_in":10}"#)
+        let attempt = try await api.startDeviceSignIn(challenge: String(repeating: "a", count: 43))
+        let approved = #"{"token":"vp_device_example"}"#
+        respond("{}", status: 409) { _ in self.respond(approved) }
+        let credential = try await api.waitForDeviceCredential(attempt, verifier: String(repeating: "b", count: 43))
+        XCTAssertEqual(credential.token, "vp_device_example")
+    }
+
+    func testDevicePollingCanBeCancelledBeforeSendingVerifier() async throws {
+        let api = try VoicepadAPI(serverURL: "https://voicepad.example", session: session)
+        respond(#"{"device_code":"opaque","user_code":"ABCD012345","interval":30,"expires_in":60}"#)
+        let attempt = try await api.startDeviceSignIn(challenge: String(repeating: "a", count: 43))
+        StubURLProtocol.handler = { _ in XCTFail("Cancelled sign-in sent a poll"); throw URLError(.cancelled) }
+        let task = Task { try await api.waitForDeviceCredential(attempt, verifier: String(repeating: "b", count: 43)) }
+        task.cancel()
+        do { _ = try await task.value; XCTFail("Cancelled sign-in returned a credential") }
+        catch { XCTAssertTrue(error is CancellationError, "\(error)") }
+    }
+
+    func testDevicePollingStopsAtServerDeadlineWithoutSendingAnotherRequest() async throws {
+        let api = try VoicepadAPI(serverURL: "https://voicepad.example", session: session)
+        respond(#"{"device_code":"opaque","user_code":"ABCD012345","interval":3,"expires_in":1}"#)
+        let attempt = try await api.startDeviceSignIn(challenge: String(repeating: "a", count: 43))
+        StubURLProtocol.handler = { _ in XCTFail("Polled after the deadline"); throw URLError(.badURL) }
+        do {
+            _ = try await api.waitForDeviceCredential(attempt, verifier: String(repeating: "b", count: 43))
+            XCTFail("Expired sign-in returned a credential")
+        } catch { XCTAssertEqual(error as? DeviceSignInError, .expired) }
+    }
+
+    func testDeviceStartRejectsCodeThatBrowserCannotApprove() async throws {
+        let api = try VoicepadAPI(serverURL: "https://voicepad.example", session: session)
+        respond(#"{"device_code":"opaque","user_code":"ABCD-1234"}"#)
+        do {
+            _ = try await api.startDeviceSignIn(challenge: String(repeating: "a", count: 43))
+            XCTFail("Opened a login URL with an unusable code")
+        } catch { XCTAssertEqual(error as? VoicepadError, .invalidResponse) }
+    }
+
     func testDefaultServiceIsLoopbackWithoutAnInternetDependency() {
         XCTAssertEqual(VoicepadAPI.serviceURL.absoluteString, "http://localhost:8791/")
     }

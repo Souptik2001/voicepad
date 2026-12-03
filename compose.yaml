@@ -14,8 +14,14 @@ services:
     mem_limit: 512m
     cpus: 2
     pids_limit: 64
+    env_file:
+      - path: ./.env.resend
+        required: false
     environment:
       VOICEPAD_STATE_DIR: /data
+      VOICEPAD_ACCOUNTS: ${VOICEPAD_ACCOUNTS:-0}
+      VOICEPAD_BASE_PATH: ${VOICEPAD_BASE_PATH:-}
+      VOICEPAD_LEGACY_REDIRECT_HOST: ${VOICEPAD_LEGACY_REDIRECT_HOST:-}
       VOICEPAD_PUBLIC_ORIGIN: ${VOICEPAD_PUBLIC_ORIGIN:-http://localhost:8791}
     volumes:
       - type: bind

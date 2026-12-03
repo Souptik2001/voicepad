@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light">
+  <title>Voicepad — Sign in</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./account.css">
+  <script type="module" src="./account.mjs"></script>
+</head>
+<body data-account-page="login">
+  <div class="shell account-shell">
+    <header class="masthead">
+      <a class="wordmark" href="./" aria-label="Voicepad home"><span class="brand-mark" aria-hidden="true">v.</span>Voicepad</a>
+      <nav class="masthead-links" aria-label="Main navigation"><a class="badge admin-link" href="./">Your words</a></nav>
+    </header>
+    <main>
+      <section class="intro" aria-labelledby="title">
+        <p class="eyebrow">YOUR VOICE. YOUR ACCOUNT.</p>
+        <h1 id="title">Welcome to <em>Voicepad.</em></h1>
+        <p class="subtitle">Sign in with a code sent to your email.</p>
+      </section>
+      <section class="admin-panel profile-editor account-panel" aria-labelledby="sign-in-title">
+        <div class="profile-editor-heading"><h2 id="sign-in-title">Email sign-in</h2><span class="badge">PRIVATE PILOT</span></div>
+        <form id="account-email-form" method="post" hidden>
+          <label for="account-email">Email address</label>
+          <input id="account-email" type="email" autocomplete="email" required maxlength="254">
+          <div class="profile-actions"><button id="account-email-submit" class="button dark" type="submit">Send sign-in code</button></div>
+        </form>
+        <form id="account-code-form" method="post" hidden>
+          <p id="account-code-email" class="account-copy"></p>
+          <label for="account-code">Sign-in code</label>
+          <input id="account-code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required>
+          <div class="profile-actions"><button id="account-code-submit" class="button dark" type="submit">Verify code</button><button id="account-code-back" class="button quiet" type="button">Back to email</button></div>
+        </form>
+        <section id="account-device" class="device-login" aria-labelledby="device-title" hidden>
+          <h3 id="device-title">Approve a device</h3>
+          <p id="account-device-email"></p>
+          <p>Approve only if this code matches the one shown on your device. If you didn’t start this request, don’t approve it.</p>
+          <code id="account-device-code" class="device-code"></code>
+          <div class="profile-actions"><button id="account-device-approve" class="button dark" type="button">Approve device</button></div>
+        </section>
+        <p id="account-status" class="status account-feedback" role="status">Checking your session…</p>
+        <p id="account-error" class="error account-feedback" role="alert" hidden></p>
+        <div class="profile-actions" id="account-login-actions" hidden><a class="button quiet" href="./account">Go to your account</a></div>
+        <div class="profile-actions"><button id="account-retry" class="button quiet" type="button" hidden>Retry session check</button></div>
+        <noscript><p class="notice">JavaScript is required to sign in.</p></noscript>
+      </section>
+    </main>
+    <footer><span>Less typing. More thinking.</span><span>VOICEPAD / SIGN IN</span></footer>
+  </div>
+</body>
+</html>

@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="light">
+  <title>Voicepad — Account</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./account.css">
+  <script type="module" src="./account.mjs"></script>
+</head>
+<body data-account-page="account">
+  <div class="shell account-shell">
+    <header class="masthead">
+      <a class="wordmark" href="./" aria-label="Voicepad home"><span class="brand-mark" aria-hidden="true">v.</span>Voicepad</a>
+      <nav class="masthead-links" aria-label="Main navigation"><a class="badge admin-link" href="./">Your words</a><a class="badge admin-link" href="./profiles">Profiles</a><a class="badge admin-link" href="./usage">Usage</a><a id="account-provider-admin" class="badge admin-link" href="./admin" hidden>Provider administration</a></nav>
+    </header>
+    <main>
+      <section class="intro" aria-labelledby="title">
+        <p class="eyebrow">YOUR VOICE. YOUR ACCOUNT.</p>
+        <h1 id="title">Make it <em>yours.</em></h1>
+        <p class="subtitle">Check your access and manage your client keys.</p>
+      </section>
+      <div class="account-stack">
+        <section class="admin-panel profile-editor account-panel" aria-labelledby="account-title">
+          <div class="profile-editor-heading"><h2 id="account-title">Your account</h2><span id="account-state" class="badge" hidden></span></div>
+          <p id="account-email-display" class="account-identity" hidden></p>
+          <div id="account-session-actions" class="profile-actions" hidden><button id="account-logout" class="button quiet" type="button">Sign out</button><button id="account-refresh" class="button quiet" type="button">Refresh account</button></div>
+          <div id="account-sign-in" class="profile-actions" hidden><a class="button dark" href="./login">Sign in</a></div>
+          <p id="account-status" class="status account-feedback" role="status">Checking your session…</p>
+          <p id="account-error" class="error account-feedback" role="alert" hidden></p>
+          <div class="profile-actions"><button id="account-retry" class="button quiet" type="button" hidden>Retry session check</button></div>
+          <noscript><p class="notice">JavaScript is required to manage your account.</p></noscript>
+        </section>
+        <section id="account-keys" class="admin-panel profile-editor account-panel" aria-labelledby="keys-title" hidden>
+          <div class="profile-editor-heading"><h2 id="keys-title">Client keys</h2><span class="badge">PERSONAL ACCESS</span></div>
+          <p class="account-copy">Create a separate key for each client. Revoke a key when you no longer use it or it may have been exposed.</p>
+          <form id="account-key-form" method="post">
+            <label for="account-key-name">Key name</label>
+            <input id="account-key-name" type="text" placeholder="e.g. Work Mac" required>
+            <div class="profile-actions"><button id="account-key-create" class="button dark" type="submit">Create key</button></div>
+          </form>
+          <section id="account-token" class="device-login" aria-labelledby="token-title" hidden>
+            <h3 id="token-title">Your new key</h3>
+            <p>Copy this key now and store it somewhere safe. It won’t be shown again.</p>
+            <code id="account-new-token" class="account-secret" tabindex="0"></code>
+            <div class="profile-actions"><button id="account-token-copy" class="button dark" type="button">Copy key</button><button id="account-token-dismiss" class="button quiet" type="button">Dismiss key</button></div>
+          </section>
+          <p id="account-keys-status" class="status account-feedback" role="status"></p>
+          <p id="account-keys-error" class="error account-feedback" role="alert" hidden></p>
+          <ul id="account-key-list" class="account-list" aria-label="Client keys"></ul>
+        </section>
+        <section id="account-users" class="admin-panel profile-editor account-panel" aria-labelledby="users-title" hidden>
+          <div class="profile-editor-heading"><h2 id="users-title">Account approvals</h2><span class="badge">ADMIN ONLY</span></div>
+          <p class="account-copy">Manage who can use Voicepad. Provider settings are managed separately.</p>
+          <p id="account-users-status" class="status account-feedback" role="status"></p>
+          <p id="account-users-error" class="error account-feedback" role="alert" hidden></p>
+          <ul id="account-user-list" class="account-list" aria-label="User accounts"></ul>
+        </section>
+      </div>
+    </main>
+    <footer><span>Less typing. More thinking.</span><span>VOICEPAD / ACCOUNT</span></footer>
+  </div>
+</body>
+</html>

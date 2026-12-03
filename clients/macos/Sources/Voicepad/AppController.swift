@@ -24,6 +24,15 @@ final class AppController: NSObject, NSMenuDelegate {
 
     private let networkSession: URLSession
     private let api: VoicepadAPI
+    private let keychain = DeviceKeychain(serverURL: VoicepadAPI.serviceURL)
+    private var accountsEnabled: Bool?
+    private var credential: DeviceCredential?
+    private var signInTask: Task<Void, Never>?
+    private var accountBusy = false
+    private let accountItem = NSMenuItem(title: "Mac account: checking…", action: nil, keyEquivalent: "")
+    private var signInItem: NSMenuItem!
+    private var cancelSignInItem: NSMenuItem!
+    private var signOutItem: NSMenuItem!
     private var session = RecordingSession()
     private let recorder = AudioRecorder()
     private let shortcut = ShortcutController()
@@ -137,6 +146,7 @@ final class AppController: NSObject, NSMenuDelegate {
                     self?.shortcut.suspend()
                     self?.cancelActive(message: "Cancelled because the Mac is sleeping or the session became inactive.")
                     self?.discardPending()
+                    self?.cancelDeviceSignIn()
                 }
             })
         }
@@ -157,6 +167,7 @@ final class AppController: NSObject, NSMenuDelegate {
     private func buildMenu() {
         menu.addItem(connectionItem)
         menu.addItem(providerItem)
+        menu.addItem(accountItem)
         menu.addItem(messageItem)
         menu.addItem(.separator())
         recordItem = add("Start Recording (click Stop to send)", #selector(menuRecord))
@@ -184,7 +195,10 @@ final class AppController: NSObject, NSMenuDelegate {
         soundItem.state = feedback.enabled ? .on : .off
         menu.addItem(.separator())
         add("Open Dashboard in Browser", #selector(openDashboard))
-        add("Open Admin / Sign In in Browser", #selector(openAdmin))
+        add("Open Admin in Browser", #selector(openAdmin))
+        signInItem = add("Sign In on This Mac…", #selector(signInDevice))
+        cancelSignInItem = add("Cancel Mac Sign-In", #selector(cancelDeviceSignIn))
+        signOutItem = add("Sign Out of This Mac", #selector(signOutDevice))
         add("Refresh Connection Status", #selector(refreshConnection))
         menu.addItem(.separator())
         add("Quit Voicepad", #selector(quit), key: "q")
@@ -214,10 +228,10 @@ final class AppController: NSObject, NSMenuDelegate {
     private func updateMenu() {
         let recording: Bool
         switch session.phase { case .recording: recording = true; default: recording = false }
-        recordItem?.isEnabled = !active
+        recordItem?.isEnabled = !active && canDictate
         stopItem?.isEnabled = recording
         cancelItem?.isEnabled = active
-        retryItem?.isEnabled = !active && pending != nil
+        retryItem?.isEnabled = !active && canDictate && pending != nil
         discardItem?.isEnabled = pending != nil
         copyItem?.isEnabled = lastTranscript != nil
         resultItem?.isEnabled = lastTranscript != nil
@@ -226,6 +240,11 @@ final class AppController: NSObject, NSMenuDelegate {
         let shortcutTitle = shortcut.preset?.title ?? "not selected"
         shortcutItem.title = "Shortcut: \(shortcutTitle)\(shortcut.isArmed ? "" : " — not armed")"
         enableDetectionItem?.isEnabled = !active
+        signInItem?.isEnabled = !active && accountsEnabled == true && credential == nil && signInTask == nil && !accountBusy
+        signInItem?.isHidden = accountsEnabled == false
+        cancelSignInItem?.isHidden = signInTask == nil || accountBusy
+        signOutItem?.isHidden = credential == nil
+        signOutItem?.isEnabled = !active && !accountBusy
         statusItem?.button?.title = active ? (recording ? "● VP" : "… VP") : "VP"
         statusItem?.button?.toolTip = "Voicepad — \(shortcutTitle)\(shortcut.isArmed ? "" : " — not armed; enable detection or use menu")"
     }
@@ -237,7 +256,12 @@ final class AppController: NSObject, NSMenuDelegate {
     }
 
     private func beginRecording(origin: Origin, target: TextInserter.Target?, failureReason: String? = nil) {
-        guard !shuttingDown, let generation = session.begin() else { return }
+        guard !shuttingDown else { return }
+        guard canDictate else {
+            setMessage(accountsEnabled == true ? "Sign in from the VP menu before recording." : "Check Voicepad connection status before recording.")
+            return
+        }
+        guard let generation = session.begin() else { return }
         discardPending()
         self.origin = origin
         self.target = target
@@ -299,11 +323,12 @@ final class AppController: NSObject, NSMenuDelegate {
     private func startProfiles() {
         stopProfileLoading()
         let token = profiles.begin()
+        let credential = requestCredential
         profileKeyboardAvailable = profileKeys.start()
         profileTask = Task { [weak self] in
             guard let self else { return }
             do {
-                let catalog = try await self.api.profiles()
+                let catalog = try await self.api.profiles(credential: credential)
                 guard !Task.isCancelled, !self.shuttingDown, self.session.phase == .recording,
                       try self.profiles.loaded(catalog, for: token) else { return }
                 self.profileDeadline?.cancel()
@@ -313,6 +338,7 @@ final class AppController: NSObject, NSMenuDelegate {
                 self.tick()
             } catch {
                 guard !Task.isCancelled else { return }
+                if self.handleRejectedCredential(error, credential: credential) { return }
                 self.profilesFailed(token: token)
             }
         }
@@ -372,6 +398,8 @@ final class AppController: NSObject, NSMenuDelegate {
     }
 
     private func send(_ clip: AudioRecorder.Clip, generation: Int, insertionTarget: TextInserter.Target?, failureReason: String? = nil, profileSlot: Int? = nil) {
+        guard canDictate else { cancelActive(message: "Sign in before uploading a recording."); return }
+        let credential = requestCredential
         uploadStarted = Date()
         hud.show(title: "Transcribing", detail: "Sending audio securely to Voicepad…")
         setMessage("Transcribing… Cancel stops this client from accepting the response.")
@@ -380,7 +408,8 @@ final class AppController: NSObject, NSMenuDelegate {
         operation = Task { [weak self] in
             guard let self else { return }
             do {
-                let transcript = try await self.api.transcribe(audio: clip.data, mimeType: "audio/mp4", profileSlot: profileSlot)
+                let transcript = try await self.api.transcribe(audio: clip.data, mimeType: "audio/mp4", profileSlot: profileSlot,
+                                                               credential: credential)
                 guard !Task.isCancelled, !self.shuttingDown,
                       self.session.generation == generation, self.session.phase == .uploading else { return }
                 let text = transcript.text
@@ -423,7 +452,9 @@ final class AppController: NSObject, NSMenuDelegate {
                 self.updateMenu()
             } catch {
                 guard !Task.isCancelled, !self.shuttingDown,
-                      self.session.complete(for: generation) else { return }
+                      self.session.generation == generation else { return }
+                if self.handleRejectedCredential(error, credential: credential) { return }
+                guard self.session.complete(for: generation) else { return }
                 self.operation = nil
                 self.finishActivity()
                 self.retainFailed(clip, profileSlot: profileSlot)
@@ -545,28 +576,196 @@ final class AppController: NSObject, NSMenuDelegate {
         globalEscape = nil
     }
 
-    private func refreshStatus() {
+    private var canDictate: Bool {
+        !accountBusy && (accountsEnabled == false || requestCredential != nil)
+    }
+
+    private var requestCredential: DeviceCredential? {
+        accountsEnabled == true ? credential : nil
+    }
+
+    private func invalidateStatus() {
         statusTask?.cancel()
+        statusTask = nil
         statusGeneration += 1
+    }
+
+    private func refreshStatus() {
+        guard !active, !shuttingDown, !accountBusy, signInTask == nil, statusTask == nil else { return }
         let generation = statusGeneration
         statusTask = Task { [weak self] in
             guard let self else { return }
+            defer {
+                if self.statusGeneration == generation {
+                    self.statusTask = nil
+                    self.updateMenu()
+                }
+            }
+            var requestCredential: DeviceCredential?
             do {
-                let status = try await self.api.status()
+                let enabled = try await self.api.accountsEnabled()
+                guard !Task.isCancelled, !self.shuttingDown, !self.active, self.statusGeneration == generation else { return }
+                let previousMode = self.accountsEnabled
+                if enabled, previousMode != true {
+                    self.accountsEnabled = nil // Do not keep using legacy mode while restoring a device credential.
+                    self.accountItem.title = "Mac account: checking Keychain…"
+                    self.updateMenu()
+                    let stored = try await self.keychain.read()
+                    guard !Task.isCancelled, !self.shuttingDown, self.statusGeneration == generation else { return }
+                    self.credential = stored
+                }
+                if let previousMode, previousMode != enabled { self.clearAccountData() }
+                self.accountsEnabled = enabled
+                requestCredential = self.requestCredential
+                self.accountItem.title = enabled
+                    ? (requestCredential == nil ? "Mac account: sign in required" : "Mac account: signed in")
+                    : "Mac account: not required by this server"
+                self.accountItem.toolTip = nil
+                if enabled, requestCredential == nil {
+                    self.setConnectionUnavailable("Connection: sign in on this Mac", detail: nil)
+                    return
+                }
+                self.updateMenu()
+                let status = try await self.api.status(credential: requestCredential)
                 guard !Task.isCancelled, !self.shuttingDown, self.statusGeneration == generation else { return }
-                self.connectionItem.title = status.credentialAvailable ? "Connection: ready" : "Connection: backend reachable; sign in required"
+                self.connectionItem.title = status.credentialAvailable ? "Connection: ready" : "Connection: provider not connected on server"
                 self.connectionItem.toolTip = nil
                 self.providerItem.title = "Provider: \(status.provider)"
                 self.providerItem.toolTip = status.credentialExpiresAt.map { "Credential expires: \($0)" }
             } catch {
                 guard !Task.isCancelled, !self.shuttingDown, self.statusGeneration == generation else { return }
-                self.connectionItem.title = "Connection: unavailable — check Tailscale / backend"
-                self.connectionItem.toolTip = error.localizedDescription
-                self.providerItem.title = "Provider: unknown"
-                self.providerItem.toolTip = nil
+                if self.handleRejectedCredential(error, credential: requestCredential) { return }
+                self.setConnectionUnavailable("Connection: unavailable", detail: error.localizedDescription)
+                if self.accountsEnabled == nil {
+                    self.accountItem.title = "Mac account: unable to check — refresh to retry"
+                    self.accountItem.toolTip = error.localizedDescription
+                }
             }
-            self.statusTask = nil
         }
+    }
+
+    private func setConnectionUnavailable(_ title: String, detail: String?) {
+        connectionItem.title = title
+        connectionItem.toolTip = detail
+        providerItem.title = "Provider: unknown"
+        providerItem.toolTip = nil
+    }
+
+    @objc private func signInDevice() {
+        guard !active, !shuttingDown, accountsEnabled == true, credential == nil,
+              signInTask == nil, !accountBusy else { return }
+        invalidateStatus()
+        accountItem.title = "Mac account: starting sign-in…"
+        signInTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let proof = try DeviceProof()
+                let attempt = try await self.api.startDeviceSignIn(challenge: proof.challenge)
+                try Task.checkCancellation()
+                self.accountItem.title = "Mac sign-in code: \(attempt.userCode)"
+                self.setMessage("In your browser, approve this Mac only if the code matches the VP menu.")
+                guard NSWorkspace.shared.open(attempt.browserURL) else { throw DeviceSignInError.browserUnavailable }
+                let newCredential = try await self.api.waitForDeviceCredential(attempt, verifier: proof.verifier)
+                try Task.checkCancellation()
+                self.accountBusy = true // Approval succeeded; finish committing the credential before allowing another action.
+                self.updateMenu()
+                do {
+                    try await self.keychain.save(newCredential)
+                } catch {
+                    try? await self.api.revokeDeviceCredential(newCredential)
+                    throw error
+                }
+                try Task.checkCancellation()
+                self.credential = newCredential
+                self.setMessage("Signed in on this Mac.")
+            } catch {
+                guard !Task.isCancelled, !self.shuttingDown else { return }
+                self.setMessage("Mac sign-in failed: \(error.localizedDescription)")
+            }
+            self.accountBusy = false
+            self.signInTask = nil
+            self.accountItem.title = self.credential == nil ? "Mac account: sign in required" : "Mac account: signed in"
+            self.updateMenu()
+            self.refreshStatus()
+        }
+        updateMenu()
+    }
+
+    @objc private func cancelDeviceSignIn() {
+        guard let signInTask, !accountBusy else { return }
+        signInTask.cancel()
+        self.signInTask = nil
+        accountItem.title = "Mac account: sign in required"
+        setMessage("Mac sign-in cancelled.")
+        updateMenu()
+    }
+
+    @objc private func signOutDevice() {
+        guard !active, !shuttingDown, !accountBusy, let credential else { return }
+        invalidateStatus()
+        accountBusy = true
+        accountItem.title = "Mac account: signing out…"
+        updateMenu()
+        Task { [weak self] in
+            guard let self else { return }
+            do {
+                try await self.keychain.remove()
+            } catch {
+                guard !self.shuttingDown else { return }
+                self.accountBusy = false
+                self.accountItem.title = "Mac account: still signed in"
+                self.setMessage("Sign-out failed: \(error.localizedDescription)")
+                self.updateMenu()
+                return
+            }
+            guard !self.shuttingDown else { return }
+            self.clearAccountData()
+            self.credential = nil
+            do {
+                try await self.api.revokeDeviceCredential(credential)
+                guard !self.shuttingDown else { return }
+                self.setMessage("Signed out of this Mac. Your browser session was not changed.")
+            } catch {
+                guard !self.shuttingDown else { return }
+                self.setMessage("Signed out locally, but Voicepad could not confirm server revocation.")
+            }
+            self.accountBusy = false
+            self.accountItem.title = "Mac account: signed out"
+            self.updateMenu()
+            self.refreshStatus()
+        }
+    }
+
+    private func handleRejectedCredential(_ error: Error, credential: DeviceCredential?) -> Bool {
+        guard let credential, credential == self.requestCredential,
+              case .backend(401, _) = error as? VoicepadError else { return false }
+        invalidateStatus()
+        self.credential = nil
+        accountBusy = true
+        cancelActive(message: "Mac sign-in expired or was revoked. Sign in again from the VP menu.")
+        clearAccountData()
+        accountItem.title = "Mac account: sign in required"
+        setConnectionUnavailable("Connection: sign in on this Mac", detail: nil)
+        Task { [weak self] in
+            guard let self else { return }
+            do { try await self.keychain.remove() }
+            catch {
+                guard !self.shuttingDown else { return }
+                self.setMessage("Sign in again. The expired credential could not be removed from Keychain.")
+            }
+            guard !self.shuttingDown else { return }
+            self.accountBusy = false
+            self.updateMenu()
+        }
+        return true
+    }
+
+    private func clearAccountData() {
+        discardPending()
+        lastTranscript = nil
+        transcriptPanel.clear()
+        profiles = ProfileSelection(savedSlot: nil)
+        persistProfile()
     }
 
     private func bindShortcut(_ preset: ShortcutController.Preset) {
@@ -606,7 +805,7 @@ final class AppController: NSObject, NSMenuDelegate {
     @objc private func menuStop() { finishRecording() }
     @objc private func menuCancel() { cancelActive() }
     @objc private func menuRetry() {
-        guard !active, let pending else { return }
+        guard !active, canDictate, let pending else { return }
         guard pending.expires > Date() else {
             discardPending()
             setMessage("Retained audio expired. Record again.")
@@ -652,6 +851,8 @@ final class AppController: NSObject, NSMenuDelegate {
         cancelActive()
         statusTask?.cancel()
         statusTask = nil
+        signInTask?.cancel()
+        signInTask = nil
         networkSession.invalidateAndCancel()
         shortcut.shutdown()
         transcriptPanel.clear()

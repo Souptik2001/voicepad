@@ -1,0 +1,18 @@
+.account-shell{max-width:920px}
+.account-stack{display:grid;gap:18px}
+.account-shell main{min-width:0}
+.account-panel{max-width:100%;min-width:0}
+[data-account-page=login] .account-panel{max-width:530px;margin-inline:auto}
+.account-panel .profile-actions{margin-top:16px}
+.account-panel .button{text-decoration:none}
+.account-copy,.account-identity{font-size:14px;line-height:1.65;overflow-wrap:anywhere}
+.account-copy{color:var(--muted);margin-bottom:16px}
+.account-feedback:empty{display:none}
+.account-feedback:not(:empty){margin-top:16px}
+.account-secret{display:block;padding:12px;border:1px dashed #b6a48d;border-radius:6px;background:var(--ivory);overflow-wrap:anywhere;user-select:all}
+.account-list{list-style:none;margin:18px 0 0;padding:0}
+.account-list:empty{display:none}
+.account-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:14px 0;border-top:1px solid var(--line);font-size:13px;overflow-wrap:anywhere}
+.account-user-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.account-user-actions select{font:inherit;color:var(--ink);background:var(--ivory);border:1px solid #cfc5b5;border-radius:8px;padding:9px;max-width:100%}
+.account-user-actions select:focus-visible{outline:3px solid #927039;outline-offset:4px}
