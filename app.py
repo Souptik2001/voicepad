@@ -126,8 +126,7 @@ def create_app(state_dir=None, transport=None, auth_transport=None, public_origi
         on_secondary = bool(secondary_host and host in (secondary_host, secondary_host+':443'))
         if secondary_host and host.split(':',1)[0] == secondary_host and not on_secondary:
             response = error('Invalid request host.', 'invalid_host', 400)
-        if on_secondary and (request.url.path == '/admin' or request.url.path.startswith(('/admin/', '/api/admin/'))):
-            response = error('Provider administration is available only on the private origin.', 'private_only', 403)
+
         # Serve preserves the requested Host including the nonstandard HTTPS port.
         # Default-port bookmarks on the shared host serve no application content.
         if legacy_redirect and accounts and host in (legacy_redirect, legacy_redirect+':443'):
