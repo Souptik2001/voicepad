@@ -1,4 +1,4 @@
-import { createApi, clearLegacyAccess, createVoiceSession, chooseMimeType } from './core.mjs';
+import { createApi, clearLegacyAccess, createVoiceSession, chooseMimeType } from './core.mjs?v=2';
 
 export function createAudioMonitor(stream, env) {
   const Context = env.AudioContext || env.webkitAudioContext;

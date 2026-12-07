@@ -5,7 +5,7 @@ export function chooseMimeType(isSupported) {
 export function createApi(deps) {
   const request = async (path, options = {}) => {
     const mutation = options.method && options.method !== 'GET';
-    const response = await deps.fetch(path, { ...options, cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', headers: { ...options.headers, ...(mutation ? { 'X-Requested-With': 'voicepad' } : {}) } });
+    const response = await deps.fetch(path, { ...options, cache: 'no-store', credentials: 'same-origin', referrerPolicy: 'no-referrer', headers: { ...options.headers, ...(mutation ? { 'X-Requested-With': 'voicepad' } : {}) } });
     let data;
     try { data = await response.json(); } catch { throw new Error(`Server returned an unreadable response (${response.status}).`); }
     if (!response.ok) throw new Error(data.error || `Request failed (${response.status}).`);

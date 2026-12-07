@@ -1,4 +1,4 @@
-import { createApi, clearLegacyAccess } from './core.mjs';
+import { createApi, clearLegacyAccess } from './core.mjs?v=2';
 
 const DEVICE_URL = 'https://auth.openai.com/codex/device';
 

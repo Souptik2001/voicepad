@@ -275,7 +275,8 @@ test('admin loads sanitized status without starting login and starts device flow
   assert.equal(h.requests[1].body, '{}');
   assert.equal(h.requests[1].headers['X-Requested-With'], 'voicepad');
   assert.equal(h.requests[1].headers.Authorization, undefined);
-  assert.equal(h.requests[1].credentials, 'omit');
+  assert.equal(h.requests[0].credentials, 'same-origin');
+  assert.equal(h.requests[1].credentials, 'same-origin');
   assert.equal(h.timers.size, 1);
   assert.equal([...h.timers.values()][0].delay, 3000);
   h.status.connected = true; h.status.auth_state = 'connected'; h.status.login = { state: 'connected' };
@@ -373,7 +374,7 @@ test('recorder page labels the ten-minute duration and 25 MB upload limits', asy
 });
 
 test('HTML wires relative admin assets and both pages mount against their real element IDs', async () => {
-  for (const [file, mount, script] of [['index.html', app.mountVoicepad, './app.mjs'], ['admin.html', admin.mountAdmin, './admin.mjs']]) {
+  for (const [file, mount, script] of [['index.html', app.mountVoicepad, './app.mjs?v=2'], ['admin.html', admin.mountAdmin, './admin.mjs?v=2']]) {
     const html = await readFile(new URL(`../static/${file}`, import.meta.url), 'utf8');
     assert.ok(html.includes(`src="${script}"`));
     assert.ok(html.includes('href="./styles.css"'));
@@ -552,7 +553,7 @@ test('API transport uses keyless relative raw audio requests and exposes provide
   assert.equal(requests[1].url, './api/transcribe');
   assert.equal(requests[1].body, blob);
   for (const request of requests) {
-    assert.equal(request.credentials, 'omit');
+    assert.equal(request.credentials, 'same-origin');
     assert.equal(request.cache, 'no-store');
     assert.equal(request.referrerPolicy, 'no-referrer');
     assert.equal(request.headers.Authorization, undefined);
