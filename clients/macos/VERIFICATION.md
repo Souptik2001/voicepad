@@ -1,4 +1,4 @@
-# Voicepad for Mac 0.7.3 / build 19 — verification
+# Voicepad for Mac 0.7.4 / build 20 — verification
 
 Trigger transcript recovery with no editable field selected. Check that a one-line transcript uses a compact card, a long transcript scrolls, and Light/Dark appearance changes preserve contrast. Confirm Copy transcript copies the displayed text and closes the card, and Dismiss leaves the clipboard alone. Reopen the same text using VP → Show Last Transcript.
 

@@ -13,6 +13,17 @@ def luminance(value):
 
 
 class SetupAppearanceTests(unittest.TestCase):
+    def test_hud_and_shared_palettes_have_distinct_type_names(self):
+        hud = SOURCE.with_name('ActivityHUD.swift').read_text()
+        shared = SOURCE.read_text()
+        self.assertRegex(hud, r'private enum ActivityHUDPalette\s*\{')
+        self.assertNotRegex(hud, r'\bVoicepadPalette\b')
+        self.assertRegex(shared, r'(?m)^enum VoicepadPalette\s*\{')
+        used = set(re.findall(r'\bActivityHUDPalette\.(\w+)', hud))
+        declared = set(re.findall(r'\bstatic let (\w+)\s*=', hud))
+        self.assertTrue({'terracotta', 'line'} <= used)
+        self.assertFalse(used - declared)
+
     def test_setup_does_not_mix_fixed_appearance_with_native_controls(self):
         source = SOURCE.read_text()
         self.assertNotRegex(source, r'\bappearance\s*=|NSAppearance\(named:')

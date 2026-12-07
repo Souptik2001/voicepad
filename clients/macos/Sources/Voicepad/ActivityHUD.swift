@@ -23,7 +23,7 @@ private final class ProfileChipButton: NSButton {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
-private enum VoicepadPalette {
+private enum ActivityHUDPalette {
     static let paper = NSColor(srgbRed: 245/255, green: 242/255, blue: 233/255, alpha: 1)
     static let ivory = NSColor(srgbRed: 252/255, green: 250/255, blue: 245/255, alpha: 1)
     static let ink = NSColor(srgbRed: 48/255, green: 46/255, blue: 41/255, alpha: 1)
@@ -43,9 +43,9 @@ private final class ActivityGlyph: NSView {
     }
     func reset() { waveform.reset(); needsDisplay = true }
     override func draw(_ dirtyRect: NSRect) {
-        VoicepadPalette.terracotta.withAlphaComponent(0.10).setFill()
+        ActivityHUDPalette.terracotta.withAlphaComponent(0.10).setFill()
         NSBezierPath(roundedRect: bounds.insetBy(dx: 1, dy: 1), xRadius: 10, yRadius: 10).fill()
-        VoicepadPalette.terracotta.setFill()
+        ActivityHUDPalette.terracotta.setFill()
         if recording {
             let heights = waveform.heights(reduceMotion: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
             for (index, value) in heights.enumerated() {
@@ -104,10 +104,10 @@ final class ActivityHUD: NSObject {
         material.layer?.cornerRadius = 18
         material.layer?.masksToBounds = true
         material.layer?.borderWidth = 1
-        material.layer?.borderColor = VoicepadPalette.line.withAlphaComponent(0.8).cgColor
+        material.layer?.borderColor = ActivityHUDPalette.line.withAlphaComponent(0.8).cgColor
         panel.contentView = material
         tint.wantsLayer = true
-        tint.layer?.backgroundColor = VoicepadPalette.paper.withAlphaComponent(0.72).cgColor
+        tint.layer?.backgroundColor = ActivityHUDPalette.paper.withAlphaComponent(0.72).cgColor
         tint.translatesAutoresizingMaskIntoConstraints = false
         material.addSubview(tint)
         NSLayoutConstraint.activate([
@@ -117,21 +117,21 @@ final class ActivityHUD: NSObject {
             tint.bottomAnchor.constraint(equalTo: material.bottomAnchor)
         ])
         brand.font = .systemFont(ofSize: 9, weight: .semibold)
-        brand.textColor = VoicepadPalette.terracotta
+        brand.textColor = ActivityHUDPalette.terracotta
         heading.font = NSFont(name: "Georgia", size: 20) ?? .systemFont(ofSize: 20, weight: .medium)
-        heading.textColor = VoicepadPalette.ink
+        heading.textColor = ActivityHUDPalette.ink
         heading.lineBreakMode = .byTruncatingTail
         heading.setAccessibilityLabel("Voicepad activity")
         detail.font = .systemFont(ofSize: 11)
-        detail.textColor = VoicepadPalette.muted
+        detail.textColor = ActivityHUDPalette.muted
         detail.maximumNumberOfLines = 2
         detail.lineBreakMode = .byTruncatingTail
         time.font = .monospacedDigitSystemFont(ofSize: 11, weight: .medium)
-        time.textColor = VoicepadPalette.muted
+        time.textColor = ActivityHUDPalette.muted
         cancelButton.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Cancel")
         cancelButton.imagePosition = .imageOnly
         cancelButton.isBordered = false
-        cancelButton.contentTintColor = VoicepadPalette.muted
+        cancelButton.contentTintColor = ActivityHUDPalette.muted
         cancelButton.target = self
         cancelButton.action = #selector(cancel)
         cancelButton.toolTip = "Cancel recording or processing"
@@ -144,7 +144,7 @@ final class ActivityHUD: NSObject {
         profileGrid.spacing = 4
         profileGrid.alignment = .leading
         profileStatus.font = .systemFont(ofSize: 9, weight: .medium)
-        profileStatus.textColor = VoicepadPalette.muted
+        profileStatus.textColor = ActivityHUDPalette.muted
         for view in [profileGrid, profileStatus] {
             view.translatesAutoresizingMaskIntoConstraints = false
             material.addSubview(view)
@@ -196,7 +196,7 @@ final class ActivityHUD: NSObject {
         cancelButton.isHidden = !canCancel
         let reduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
         material.state = reduceTransparency ? .inactive : .active
-        tint.layer?.backgroundColor = VoicepadPalette.paper.withAlphaComponent(reduceTransparency ? 1 : 0.72).cgColor
+        tint.layer?.backgroundColor = ActivityHUDPalette.paper.withAlphaComponent(reduceTransparency ? 1 : 0.72).cgColor
         let selection = content.recording ? profileSelection : nil
         updateProfiles(selection, keyboardAvailable: profileKeyboardAvailable)
         if !panel.isVisible {
@@ -244,13 +244,13 @@ final class ActivityHUD: NSObject {
                 button.isBordered = false
                 button.focusRingType = .none
                 button.font = .systemFont(ofSize: 10, weight: chip.selected ? .semibold : .regular)
-                button.contentTintColor = chip.selected ? VoicepadPalette.terracotta : VoicepadPalette.ink
+                button.contentTintColor = chip.selected ? ActivityHUDPalette.terracotta : ActivityHUDPalette.ink
                 button.wantsLayer = true
                 button.layer?.cornerRadius = 8
-                button.layer?.backgroundColor = (chip.selected ? VoicepadPalette.terracotta.withAlphaComponent(0.17)
-                    : VoicepadPalette.ivory.withAlphaComponent(0.7)).cgColor
+                button.layer?.backgroundColor = (chip.selected ? ActivityHUDPalette.terracotta.withAlphaComponent(0.17)
+                    : ActivityHUDPalette.ivory.withAlphaComponent(0.7)).cgColor
                 button.layer?.borderWidth = chip.selected ? 1 : 0
-                button.layer?.borderColor = VoicepadPalette.terracotta.withAlphaComponent(0.35).cgColor
+                button.layer?.borderColor = ActivityHUDPalette.terracotta.withAlphaComponent(0.35).cgColor
                 button.cell?.lineBreakMode = .byTruncatingTail
                 button.toolTip = chip.title + (chip.selected ? " — selected" : "")
                 button.setAccessibilityLabel(chip.title + (chip.selected ? ", selected" : ""))
