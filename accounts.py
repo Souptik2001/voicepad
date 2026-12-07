@@ -51,7 +51,7 @@ class Accounts:
         self.mailer = config.mailer
         self.otp_secret = hmac.digest(config.mailer.api_key.encode(), b'voicepad-email-code-v1', 'sha256')
         self.base = base_path
-        self.cookie_path = base_path or '/'
+
         root.mkdir(parents=True, exist_ok=True)
         self.path = root / 'accounts.sqlite3'
         self.path.touch(mode=0o600,exist_ok=True)
@@ -113,6 +113,7 @@ class Accounts:
 
     async def dispatch(self, request: Request, operation):
         method = request.method
+        cookie_path = request.state.account_base or '/'
         if (method,operation)==('GET','config'):
             return JSONResponse({'enabled':True})
         user = request.state.account
@@ -124,7 +125,7 @@ class Accounts:
                     db.execute('DELETE FROM tokens WHERE id=?',(user['token_id'],))
                 response = JSONResponse({'ok':True})
                 if user['kind']=='web':
-                    response.delete_cookie(COOKIE,path=self.cookie_path,secure=True,httponly=True,samesite='strict')
+                    response.delete_cookie(COOKIE,path=cookie_path,secure=True,httponly=True,samesite='strict')
                 return response
             if user['kind'] != 'web':
                 return reply(403,'browser_required','Use your browser session.')
@@ -187,7 +188,7 @@ class Accounts:
                     db.execute('DELETE FROM tokens WHERE digest=? AND kind=?',(digest(old),'web'))
                 session = self.token(db,account['id'],'web','Browser',86400*14,now)
             response = JSONResponse({k:account[k] for k in ('email','status','admin')})
-            response.set_cookie(COOKIE,session['token'],max_age=86400*14,path=self.cookie_path,secure=True,httponly=True,samesite='strict')
+            response.set_cookie(COOKIE,session['token'],max_age=86400*14,path=cookie_path,secure=True,httponly=True,samesite='strict')
             return response
         if operation.startswith('device/') and method=='POST':
             return self.device(operation,data,user,now)
@@ -263,6 +264,7 @@ class Accounts:
 
     def restriction(self, request):
         path = request.url.path
+        base = request.state.account_base
         user = request.state.account
         if path.startswith('/api/account/'):
             return None
@@ -277,9 +279,9 @@ class Accounts:
                 return reply(403,'browser_required','Use your browser session.')
         if path in PAGES:
             if not user or user['kind']!='web':
-                return RedirectResponse(self.base+'/login',303)
+                return RedirectResponse(base+'/login',303)
             if user['status']!='approved':
-                return RedirectResponse(self.base+'/account',303)
+                return RedirectResponse(base+'/account',303)
             if path=='/admin' and not user['admin']:
                 return reply(403,'admin_required','Administrator access required.')
         return None

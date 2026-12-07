@@ -1,0 +1,11 @@
+# Use together with compose.yaml when cloudflared runs on an existing Docker network.
+services:
+  voicepad:
+    networks:
+      default:
+      tunnel:
+        aliases: [voicepad-origin]
+networks:
+  tunnel:
+    external: true
+    name: ${VOICEPAD_TUNNEL_NETWORK:?Set VOICEPAD_TUNNEL_NETWORK to the connector network}

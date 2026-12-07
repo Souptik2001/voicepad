@@ -75,8 +75,16 @@ def create_app(state_dir=None, transport=None, auth_transport=None, public_origi
     accounts = None
     legacy_redirect = None
     mode = os.environ.get('VOICEPAD_ACCOUNTS', '0')
+    secondary_origin = os.environ.get('VOICEPAD_SECONDARY_ORIGIN') or None
+    secondary_host = None
     if mode not in ('0','1'):
         raise ValueError('VOICEPAD_ACCOUNTS must be 0 or 1.')
+    if secondary_origin:
+        if mode != '1' or not re.fullmatch(r'https://[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?', secondary_origin):
+            raise ValueError('VOICEPAD_SECONDARY_ORIGIN requires account mode and a lowercase HTTPS hostname without a port or path.')
+        secondary_host = urlsplit(secondary_origin).hostname
+        if secondary_host == origin.hostname:
+            raise ValueError('The secondary origin must use a separate hostname.')
     if mode == '1':
         if origin.scheme != 'https':
             raise ValueError('Account mode requires HTTPS.')
@@ -98,7 +106,7 @@ def create_app(state_dir=None, transport=None, auth_transport=None, public_origi
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, lifespan=lifespan)
     from urllib.parse import urlsplit
     from starlette.middleware.trustedhost import TrustedHostMiddleware
-    allowed_hosts = [urlsplit(public_origin).hostname, '127.0.0.1', 'localhost', 'testserver']
+    allowed_hosts = [urlsplit(public_origin).hostname, secondary_host, '127.0.0.1', 'localhost', 'testserver']
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=[host for host in allowed_hosts if host])
     app.state.auth = auth
     app.state.account_config = account_config
@@ -114,23 +122,30 @@ def create_app(state_dir=None, transport=None, auth_transport=None, public_origi
     @app.middleware('http')
     async def security(request: Request, call_next):
         response = None
+        host = request.headers.get('host','').lower()
+        on_secondary = bool(secondary_host and host in (secondary_host, secondary_host+':443'))
+        if secondary_host and host.split(':',1)[0] == secondary_host and not on_secondary:
+            response = error('Invalid request host.', 'invalid_host', 400)
+        if on_secondary and (request.url.path == '/admin' or request.url.path.startswith(('/admin/', '/api/admin/'))):
+            response = error('Provider administration is available only on the private origin.', 'private_only', 403)
         # Serve preserves the requested Host including the nonstandard HTTPS port.
         # Default-port bookmarks on the shared host serve no application content.
-        if legacy_redirect and accounts and request.headers.get('host','').lower() in (legacy_redirect, legacy_redirect+':443'):
+        if legacy_redirect and accounts and host in (legacy_redirect, legacy_redirect+':443'):
             if request.method in ('GET','HEAD') and not request.url.path.startswith('/api/'):
                 response = RedirectResponse(public_origin+accounts.base+'/',303)
             else:
                 response = error('Use the private Voicepad URL on the new port.', 'endpoint_moved', 403)
         # Exact origin validation is independent of account authorization.
         origin = request.headers.get('origin')
-        if origin and origin != public_origin:
+        if response is None and origin and origin != (secondary_origin if on_secondary else public_origin):
             response = error('Cross-origin access is not permitted.', 'invalid_origin', 403)
-        if request.headers.get('sec-fetch-site') == 'cross-site':
+        if request.headers.get('sec-fetch-site') == 'cross-site' and not (on_secondary and request.method in ('GET','HEAD') and request.headers.get('sec-fetch-mode') == 'navigate' and not request.url.path.startswith('/api/')):
             response = error('Cross-site access is not permitted.', 'invalid_origin', 403)
         if request.url.path.startswith('/api/') and request.method not in ('GET', 'HEAD'):
             if request.headers.get('x-requested-with') != 'voicepad':
                 response = error('Invalid request origin.', 'invalid_request', 403)
         if response is None and accounts:
+            request.state.account_base = '' if on_secondary else accounts.base
             request.state.account = accounts.authenticate(request)
             response = accounts.restriction(request)
         if response is None:
