@@ -10,6 +10,20 @@ const approved = { email: 'reader@example.com', status: 'approved', admin: false
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const response = (status, body) => ({ status, ok: status < 300, json: async () => body });
 
+test('account-enabled pages describe approval without private pilot wording', async () => {
+  const page = name => readFile(new URL(`../static/${name}.html`, import.meta.url), 'utf8');
+  const login = await page('login');
+  assert.doesNotMatch(login, /private pilot/i);
+  assert.match(login, /approval required/i);
+  for (const name of ['index', 'profiles', 'admin']) {
+    const html = await page(name);
+    const notice = html.match(/<p id="pilot-access-note"[^>]*>(.*?)<\/p>/)?.[1];
+    assert.ok(notice, name);
+    assert.doesNotMatch(notice, /private tailnet pilot|do not expose/i, name);
+    assert.match(html, /<p id="legacy-access-note"[^>]*>.*Do not expose/, name);
+  }
+});
+
 async function harness(page, search, reply) {
   const html = await readFile(new URL(`../static/${page}.html`, import.meta.url), 'utf8');
   const elements = new Map();
