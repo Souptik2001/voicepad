@@ -1,6 +1,8 @@
 .account-shell{max-width:920px}
 .account-stack{display:grid;gap:18px}
 .account-shell main{min-width:0}
+.account-shell footer{margin-top:clamp(28px,5vw,48px)}
+.account-shell .masthead-links[hidden]{display:none}
 .account-panel{max-width:100%;min-width:0}
 [data-account-page=login] .account-panel{max-width:530px;margin-inline:auto}
 .account-panel .profile-actions{margin-top:16px}

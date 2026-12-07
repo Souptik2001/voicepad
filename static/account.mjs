@@ -200,6 +200,8 @@ export function mountAccount(doc, env = window) {
   }
   function resetAccount() {
     for (const id of ['state', 'email-display', 'session-actions', 'provider-admin', 'keys', 'users', 'sign-in']) $(id).hidden = true;
+    const workspaceNav = $('workspace-nav');
+    if (workspaceNav) workspaceNav.hidden = true;
     for (const id of ['state', 'email-display', 'keys-status', 'users-status']) $(id).textContent = '';
     for (const id of ['key-list', 'user-list']) $(id).replaceChildren();
     $('key-name').value = '';
@@ -315,6 +317,8 @@ export function mountAccount(doc, env = window) {
     $('email-display').textContent = identity.email;
     $('state').hidden = $('email-display').hidden = $('session-actions').hidden = false;
     const approved = identity.status === 'approved';
+    const workspaceNav = $('workspace-nav');
+    if (workspaceNav) workspaceNav.hidden = !approved;
     $('keys').hidden = !approved;
     $('users').hidden = $('provider-admin').hidden = !(approved && identity.admin);
     status(identity.status === 'pending' ? 'An administrator must approve your account before you can use Voicepad.' :

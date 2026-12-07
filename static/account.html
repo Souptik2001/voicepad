@@ -8,14 +8,14 @@
   <title>Voicepad — Account</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./styles.css">
-  <link rel="stylesheet" href="./account.css">
-  <script type="module" src="./account.mjs"></script>
+  <link rel="stylesheet" href="./account.css?v=2">
+  <script type="module" src="./account.mjs?v=2"></script>
 </head>
 <body data-account-page="account">
   <div class="shell account-shell">
     <header class="masthead">
       <a class="wordmark" href="./" aria-label="Voicepad home"><span class="brand-mark" aria-hidden="true">v.</span>Voicepad</a>
-      <nav class="masthead-links" aria-label="Main navigation"><a class="badge admin-link" href="./">Your words</a><a class="badge admin-link" href="./profiles">Profiles</a><a class="badge admin-link" href="./usage">Usage</a><a id="account-provider-admin" class="badge admin-link" href="./admin" hidden>Provider administration</a></nav>
+      <nav id="account-workspace-nav" class="masthead-links" aria-label="Workspace navigation" hidden><a class="badge admin-link" href="./">Your words</a><a class="badge admin-link" href="./profiles">Profiles</a><a class="badge admin-link" href="./usage">Usage</a><a id="account-provider-admin" class="badge admin-link" href="./admin" hidden>Provider administration</a></nav>
     </header>
     <main>
       <section class="intro" aria-labelledby="title">

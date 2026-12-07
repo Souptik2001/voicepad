@@ -13,6 +13,7 @@ const response = (status, body) => ({ status, ok: status < 300, json: async () =
 test('account-enabled pages describe approval without private pilot wording', async () => {
   const page = name => readFile(new URL(`../static/${name}.html`, import.meta.url), 'utf8');
   const login = await page('login');
+  assert.doesNotMatch(login, />Your words</i);
   assert.doesNotMatch(login, /private pilot/i);
   assert.match(login, /approval required/i);
   for (const name of ['index', 'profiles', 'admin']) {
@@ -147,6 +148,14 @@ test('an approved administrator can save a user status; provider administration 
   const [url, options] = h.calls.find(([, request]) => request.method === 'PUT');
   assert.equal(url, './api/account/users/3');
   assert.equal(options.headers['X-Requested-With'], 'voicepad');
+});
+
+test('workspace links are shown only to approved accounts', async () => {
+  for (const status of [null, 'pending', 'suspended', 'approved']) {
+    const h = await harness('account', '', url => url.endsWith('/session')
+      ? (status ? response(200, { ...approved, status }) : response(401)) : response(200, { keys: [] }));
+    assert.equal(h.get('account-workspace-nav').hidden, status !== 'approved');
+  }
 });
 
 test('legacy 404 shows unavailable without submitting a sign-in', async () => {
