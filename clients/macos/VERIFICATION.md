@@ -1,4 +1,6 @@
-# Voicepad for Mac 0.7.2 / build 18 — verification
+# Voicepad for Mac 0.7.3 / build 19 — verification
+
+Trigger transcript recovery with no editable field selected. Check that a one-line transcript uses a compact card, a long transcript scrolls, and Light/Dark appearance changes preserve contrast. Confirm Copy transcript copies the displayed text and closes the card, and Dismiss leaves the clipboard alone. Reopen the same text using VP → Show Last Transcript.
 
 Open Setup in macOS Light and Dark appearances. While the window is open, switch appearances and check the warm surfaces, headings, help text, URL field (including the placeholder and active selection), and native buttons. The portable check measures the text/background palette contrast in both modes and guards the adaptive color wiring, but does not render the native window.
 

@@ -2,7 +2,7 @@
 import AppKit
 import AVFoundation
 
-private enum SetupPalette {
+enum VoicepadPalette {
     static let paper = adaptive(0xF5F2E9, 0x26211E)
     static let ivory = adaptive(0xFCFAF5, 0x332B26)
     static let ink = adaptive(0x302E29, 0xF5E9DF)
@@ -62,8 +62,8 @@ final class SetupWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         window.isReleasedWhenClosed = false
         window.delegate = self
         address.drawsBackground = true
-        address.backgroundColor = SetupPalette.ivory
-        address.textColor = SetupPalette.ink
+        address.backgroundColor = VoicepadPalette.ivory
+        address.textColor = VoicepadPalette.ink
         address.placeholderString = "https://your-server.example/voicepad/"
         address.setAccessibilityLabel("Voicepad server URL")
         address.delegate = self
@@ -71,7 +71,7 @@ final class SetupWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         address.action = #selector(connect)
         let title = NSTextField(labelWithString: "Set up Voicepad")
         title.font = NSFont(name: "Georgia", size: 30) ?? .systemFont(ofSize: 30, weight: .semibold)
-        title.textColor = SetupPalette.ink
+        title.textColor = VoicepadPalette.ink
         let eyebrow = heading("VOICEPAD  /  SETUP")
         eyebrow.font = .systemFont(ofSize: 11, weight: .semibold)
         let intro = detail("Connect to your server, then choose how Voicepad records and pastes on this Mac.")
@@ -104,7 +104,7 @@ final class SetupWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         let scroll = NSScrollView()
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = false
-        scroll.backgroundColor = SetupPalette.paper
+        scroll.backgroundColor = VoicepadPalette.paper
         scroll.drawsBackground = true
         let document = SetupDocumentView()
         scroll.documentView = document
@@ -206,13 +206,13 @@ final class SetupWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private func heading(_ text: String) -> NSTextField {
         let label = NSTextField(labelWithString: text)
         label.font = .systemFont(ofSize: 14, weight: .semibold)
-        label.textColor = SetupPalette.accent
+        label.textColor = VoicepadPalette.accent
         return label
     }
     private func detail(_ text: String) -> NSTextField { NSTextField(wrappingLabelWithString: text) }
     private func style(_ label: NSTextField) {
         label.font = .systemFont(ofSize: 12)
-        label.textColor = SetupPalette.muted
+        label.textColor = VoicepadPalette.muted
     }
     private func wire(_ button: NSButton, _ action: Selector) {
         button.target = self

@@ -18,9 +18,9 @@ class SetupAppearanceTests(unittest.TestCase):
         self.assertNotRegex(source, r'\bappearance\s*=|NSAppearance\(named:')
         self.assertNotIn('.cgColor', source)
         self.assertIn('NSColor(name: nil)', source)
-        self.assertIn('scroll.backgroundColor = SetupPalette.paper', source)
-        self.assertIn('address.backgroundColor = SetupPalette.ivory', source)
-        self.assertIn('label.textColor = SetupPalette.muted', source)
+        self.assertIn('scroll.backgroundColor = VoicepadPalette.paper', source)
+        self.assertIn('address.backgroundColor = VoicepadPalette.ivory', source)
+        self.assertIn('label.textColor = VoicepadPalette.muted', source)
 
     def test_setup_text_contrast_in_both_appearances(self):
         pairs = {name: (light, dark) for name, light, dark in re.findall(

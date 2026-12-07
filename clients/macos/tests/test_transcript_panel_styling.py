@@ -10,18 +10,14 @@ class TranscriptPanelStylingTests(unittest.TestCase):
     def test_recovery_panel_uses_warm_palette_spacing_and_styled_copy_button(self):
         source = (ROOT / 'Sources/Voicepad/Presentation.swift').read_text()
         for marker in [
-            'VoicepadPanelPalette.paper',
-            'VoicepadPanelPalette.ivory',
-            'VoicepadPanelPalette.terracotta',
-            'panel.isOpaque = false',
-            'textView.textContainerInset = NSSize(width: 16, height: 14)',
-            'let copy = NSButton(title: "  Copy  "',
-            'copy.contentTintColor = VoicepadPanelPalette.ivory',
-            'copy.layer?.cornerRadius = 8',
-            'copy.widthAnchor.constraint(equalToConstant: 92)',
+            'VoicepadPalette.paper', 'VoicepadPalette.ivory',
+            'scroll.borderType = .noBorder', 'Copy transcript',
+            'panel.orderFrontRegardless()', 'textView.isSelectable = true',
+            'guard onCopy?(textView.string) == true else', 'setContentSize',
         ]:
             self.assertIn(marker, source)
-        self.assertNotIn('scroll.borderType = .bezelBorder', source)
+        for artifact in ['scroll.borderType = .lineBorder', 'panel.titlebarAppearsTransparent', 'panel.backgroundColor = .clear', '.cgColor']:
+            self.assertNotIn(artifact, source)
 
 
 if __name__ == '__main__':

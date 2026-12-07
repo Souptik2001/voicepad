@@ -149,7 +149,7 @@ final class AppController: NSObject, NSMenuDelegate {
             self?.tick()
         }
         hud.onCancel = { [weak self] in self?.cancelActive() }
-        transcriptPanel.onCopy = { [weak self] in self?.copyTranscript() }
+        transcriptPanel.onCopy = { [weak self] text in self?.copyTranscriptToClipboard(text) ?? false }
         let saved = ShortcutController.initialPreset()
         bindShortcut(saved)
         let center = NSWorkspace.shared.notificationCenter
@@ -848,11 +848,16 @@ final class AppController: NSObject, NSMenuDelegate {
     }
     @objc private func copyTranscript() {
         guard let lastTranscript else { return }
+        _ = copyTranscriptToClipboard(lastTranscript)
+    }
+    private func copyTranscriptToClipboard(_ text: String) -> Bool {
         let clipboard = NSPasteboard.general
         clipboard.clearContents()
-        if clipboard.setString(lastTranscript, forType: .string) {
+        if clipboard.setString(text, forType: .string) {
             setMessage("Transcript copied. Clipboard remains changed until you replace it.")
+            return true
         } else { setMessage("Copy failed. Select and copy text in Show Last Transcript.") }
+        return false
     }
     @objc private func showTranscript() { transcriptPanel.showExplicitly() }
     @objc private func changeShortcut(_ item: NSMenuItem) {

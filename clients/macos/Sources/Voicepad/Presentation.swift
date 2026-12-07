@@ -2,49 +2,40 @@
 import AppKit
 import AVFoundation
 
-private enum VoicepadPanelPalette {
-    static let paper = NSColor(srgbRed: 245/255, green: 242/255, blue: 233/255, alpha: 1)
-    static let ivory = NSColor(srgbRed: 252/255, green: 250/255, blue: 245/255, alpha: 1)
-    static let ink = NSColor(srgbRed: 48/255, green: 46/255, blue: 41/255, alpha: 1)
-    static let muted = NSColor(srgbRed: 112/255, green: 108/255, blue: 98/255, alpha: 1)
-    static let terracotta = NSColor(srgbRed: 169/255, green: 79/255, blue: 53/255, alpha: 1)
-    static let line = NSColor(srgbRed: 222/255, green: 217/255, blue: 205/255, alpha: 1)
+private final class TranscriptRecoveryWindow: NSPanel {
+    override var canBecomeKey: Bool { true }
 }
 
 @MainActor
 final class TranscriptPanel: NSObject {
-    private let panel: NSPanel
+    private let panel: TranscriptRecoveryWindow
     private let textView = NSTextView()
     private let explanation = NSTextField(wrappingLabelWithString: "")
-    var onCopy: (() -> Void)?
+    private let previewHeight: NSLayoutConstraint
+    var onCopy: ((String) -> Bool)?
 
     override init() {
-        panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 540, height: 350),
-                        styleMask: [.titled, .closable, .resizable, .nonactivatingPanel],
-                        backing: .buffered, defer: false)
+        panel = TranscriptRecoveryWindow(contentRect: NSRect(x: 0, y: 0, width: 460, height: 240),
+                                        styleMask: [.titled, .closable, .nonactivatingPanel],
+                                        backing: .buffered, defer: false)
+        let scroll = NSScrollView()
+        previewHeight = scroll.heightAnchor.constraint(equalToConstant: 58)
         super.init()
-        panel.title = "Voicepad Transcript"
-        panel.titleVisibility = .hidden
-        panel.titlebarAppearsTransparent = true
+        panel.title = "Voicepad · Transcript"
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
-        panel.isOpaque = false
-        panel.backgroundColor = .clear
-        panel.minSize = NSSize(width: 360, height: 240)
-        panel.center()
-        if let content = panel.contentView {
-            content.wantsLayer = true
-            content.layer?.backgroundColor = VoicepadPanelPalette.ivory.cgColor
-            content.layer?.cornerRadius = 16
-            content.layer?.borderWidth = 1
-            content.layer?.borderColor = VoicepadPanelPalette.line.cgColor
-        }
+        panel.becomesKeyOnlyIfNeeded = true
+        panel.backgroundColor = VoicepadPalette.paper
+        let heading = NSTextField(labelWithString: "Your transcript")
+        heading.font = NSFont(name: "Georgia", size: 25) ?? .systemFont(ofSize: 25, weight: .semibold)
+        heading.textColor = VoicepadPalette.ink
         textView.isEditable = false
         textView.isSelectable = true
         textView.isRichText = false
         textView.font = .systemFont(ofSize: 15)
-        textView.textColor = VoicepadPanelPalette.ink
-        textView.backgroundColor = VoicepadPanelPalette.paper
+        textView.textColor = VoicepadPalette.ink
+        textView.insertionPointColor = VoicepadPalette.ink
+        textView.backgroundColor = VoicepadPalette.ivory
         textView.drawsBackground = true
         textView.textContainerInset = NSSize(width: 16, height: 14)
         textView.autoresizingMask = [.width]
@@ -52,62 +43,93 @@ final class TranscriptPanel: NSObject {
         textView.isHorizontallyResizable = false
         textView.textContainer?.widthTracksTextView = true
         textView.setAccessibilityLabel("Transcribed text")
-        let scroll = NSScrollView()
         scroll.hasVerticalScroller = true
-        scroll.borderType = .lineBorder
-        scroll.backgroundColor = VoicepadPanelPalette.paper
-        scroll.wantsLayer = true
-        scroll.layer?.cornerRadius = 10
-        scroll.layer?.borderColor = VoicepadPanelPalette.line.cgColor
-        scroll.layer?.borderWidth = 1
+        scroll.autohidesScrollers = true
+        scroll.borderType = .noBorder
+        scroll.backgroundColor = VoicepadPalette.ivory
         scroll.documentView = textView
-        let copy = NSButton(title: "  Copy  ", target: self, action: #selector(copyText))
+        let copy = NSButton(title: "Copy transcript", target: self, action: #selector(copyText))
         copy.setAccessibilityLabel("Copy transcript to clipboard")
-        copy.isBordered = false
         copy.bezelStyle = .rounded
+        copy.contentTintColor = VoicepadPalette.accent
         copy.font = .systemFont(ofSize: 13, weight: .semibold)
-        copy.contentTintColor = VoicepadPanelPalette.ivory
-        copy.wantsLayer = true
-        copy.layer?.backgroundColor = VoicepadPanelPalette.terracotta.cgColor
-        copy.layer?.cornerRadius = 8
-        explanation.font = .systemFont(ofSize: 12)
-        explanation.textColor = VoicepadPanelPalette.muted
-        explanation.maximumNumberOfLines = 3
-        let stack = NSStackView(views: [explanation, scroll, copy])
+        let dismiss = NSButton(title: "Dismiss", target: self, action: #selector(dismissPanel))
+        dismiss.bezelStyle = .rounded
+        dismiss.keyEquivalent = "\u{1b}"
+        let actions = NSStackView(views: [dismiss, copy])
+        actions.orientation = .horizontal
+        actions.spacing = 8
+        explanation.font = .systemFont(ofSize: 13)
+        explanation.textColor = VoicepadPalette.muted
+        let stack = NSStackView(views: [heading, explanation, scroll])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 14
         stack.translatesAutoresizingMaskIntoConstraints = false
         panel.contentView?.addSubview(stack)
         if let content = panel.contentView {
+            actions.translatesAutoresizingMaskIntoConstraints = false
+            content.addSubview(actions)
             NSLayoutConstraint.activate([
                 stack.leadingAnchor.constraint(equalTo: content.leadingAnchor, constant: 24),
                 stack.trailingAnchor.constraint(equalTo: content.trailingAnchor, constant: -24),
                 stack.topAnchor.constraint(equalTo: content.topAnchor, constant: 22),
-                stack.bottomAnchor.constraint(equalTo: content.bottomAnchor, constant: -22),
                 scroll.widthAnchor.constraint(equalTo: stack.widthAnchor),
                 explanation.widthAnchor.constraint(equalTo: stack.widthAnchor),
-                copy.widthAnchor.constraint(equalToConstant: 92),
-                copy.heightAnchor.constraint(equalToConstant: 32),
-                scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 120)
+                previewHeight,
+                actions.topAnchor.constraint(equalTo: stack.bottomAnchor, constant: 14),
+                actions.trailingAnchor.constraint(equalTo: stack.trailingAnchor)
             ])
         }
     }
 
     func setTranscript(_ text: String, message: String, show: Bool) {
         textView.string = text
-        explanation.stringValue = message
-        if show { panel.orderFrontRegardless() } // Blocked paste: visible recovery, without activation.
+        explanation.stringValue = show ? message
+            .replacingOccurrences(of: "No focused editable field was captured.", with: "Voicepad couldn’t find a text field to paste into.")
+            .replacingOccurrences(of: " Use Copy Last Transcript.", with: "") : "Ready to copy whenever you need it."
+        textView.scrollRangeToVisible(NSRange(location: 0, length: 0))
+        if show {
+            resizeToFit()
+            panel.orderFrontRegardless() // Blocked paste: visible recovery, without activation.
+        }
         else { panel.orderOut(nil) } // Do not leave an earlier recovery window over typing.
     }
 
     func showExplicitly() {
+        resizeToFit()
         NSApp.activate(ignoringOtherApps: true)
         panel.makeKeyAndOrderFront(nil)
     }
 
+    private func resizeToFit() {
+        let width: CGFloat = 460
+        let font = textView.font ?? .systemFont(ofSize: 15)
+        let sample = String(textView.string.prefix(2_000)) as NSString
+        let textHeight = sample.boundingRect(with: NSSize(width: width - 104, height: 1_000),
+                                            options: [.usesLineFragmentOrigin, .usesFontLeading],
+                                            attributes: [.font: font]).height
+        previewHeight.constant = min(230, max(58, ceil(textHeight) + 30))
+        let detailSize = explanation.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width - 48, height: 1000)).height ?? 32
+        let top = panel.frame.maxY
+        panel.setContentSize(NSSize(width: width, height: 138 + max(18, ceil(detailSize)) + previewHeight.constant))
+        if panel.isVisible {
+            panel.setFrameTopLeftPoint(NSPoint(x: panel.frame.minX, y: top))
+        } else {
+            panel.center()
+        }
+    }
+
     func clear() { textView.string = ""; panel.orderOut(nil) }
-    @objc private func copyText() { onCopy?() }
+    @objc private func dismissPanel() { panel.orderOut(nil) }
+    @objc private func copyText() {
+        guard onCopy?(textView.string) == true else {
+            explanation.stringValue = "Couldn’t copy. You can still select the text and copy it manually."
+            resizeToFit()
+            return
+        }
+        panel.orderOut(nil)
+    }
 }
 
 @MainActor
