@@ -2,6 +2,23 @@
 import AppKit
 import AVFoundation
 
+private enum SetupPalette {
+    static let paper = adaptive(0xF5F2E9, 0x26211E)
+    static let ivory = adaptive(0xFCFAF5, 0x332B26)
+    static let ink = adaptive(0x302E29, 0xF5E9DF)
+    static let muted = adaptive(0x706C62, 0xCDBCB0)
+    static let accent = adaptive(0xA94F35, 0xF0AA8E)
+
+    private static func adaptive(_ light: UInt32, _ dark: UInt32) -> NSColor {
+        NSColor(name: nil) { appearance in
+            let rgb = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+            return NSColor(srgbRed: CGFloat((rgb >> 16) & 255) / 255,
+                           green: CGFloat((rgb >> 8) & 255) / 255,
+                           blue: CGFloat(rgb & 255) / 255, alpha: 1)
+        }
+    }
+}
+
 private final class SetupDocumentView: NSView {
     override var isFlipped: Bool { true }
 }
@@ -44,14 +61,19 @@ final class SetupWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         window.title = "Voicepad Setup"
         window.isReleasedWhenClosed = false
         window.delegate = self
-        // Keep the native window surface and controls on the same system appearance.
+        address.drawsBackground = true
+        address.backgroundColor = SetupPalette.ivory
+        address.textColor = SetupPalette.ink
         address.placeholderString = "https://your-server.example/voicepad/"
         address.setAccessibilityLabel("Voicepad server URL")
         address.delegate = self
         address.target = self
         address.action = #selector(connect)
         let title = NSTextField(labelWithString: "Set up Voicepad")
-        title.font = .systemFont(ofSize: 25, weight: .semibold)
+        title.font = NSFont(name: "Georgia", size: 30) ?? .systemFont(ofSize: 30, weight: .semibold)
+        title.textColor = SetupPalette.ink
+        let eyebrow = heading("VOICEPAD  /  SETUP")
+        eyebrow.font = .systemFont(ofSize: 11, weight: .semibold)
         let intro = detail("Connect to your server, then choose how Voicepad records and pastes on this Mac.")
         wire(connectButton, #selector(connect))
         wire(accountButton, #selector(account))
@@ -65,19 +87,25 @@ final class SetupWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
         let urlRow = row([address, connectButton])
         address.setContentHuggingPriority(.defaultLow, for: .horizontal)
         connectButton.setContentHuggingPriority(.required, for: .horizontal)
-        let stack = NSStackView(views: [title, intro, heading("1. Voicepad server"), urlRow, serverStatus,
-                                       heading("2. Account"), accountStatus, row([accountButton]),
+        let accountRow = row([accountButton])
+        let stack = NSStackView(views: [eyebrow, title, intro, heading("1. Voicepad server"), urlRow, serverStatus,
+                                       heading("2. Account"), accountStatus, accountRow,
                                        heading("3. macOS permissions"), section(microphoneStatus, micButton),
                                        section(accessibilityStatus, accessibilityButton), section(monitoringStatus, monitoringButton),
                                        row([fallbackButton]), instructions, row([refreshButton, finishButton])])
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 10
+        stack.setCustomSpacing(5, after: eyebrow)
+        for sectionEnd in [intro as NSView, serverStatus, accountRow] {
+            stack.setCustomSpacing(19, after: sectionEnd)
+        }
         stack.translatesAutoresizingMaskIntoConstraints = false
         let scroll = NSScrollView()
         scroll.hasVerticalScroller = true
         scroll.autohidesScrollers = false
-        scroll.drawsBackground = false
+        scroll.backgroundColor = SetupPalette.paper
+        scroll.drawsBackground = true
         let document = SetupDocumentView()
         scroll.documentView = document
         document.translatesAutoresizingMaskIntoConstraints = false
@@ -178,12 +206,13 @@ final class SetupWindow: NSObject, NSWindowDelegate, NSTextFieldDelegate {
     private func heading(_ text: String) -> NSTextField {
         let label = NSTextField(labelWithString: text)
         label.font = .systemFont(ofSize: 14, weight: .semibold)
+        label.textColor = SetupPalette.accent
         return label
     }
     private func detail(_ text: String) -> NSTextField { NSTextField(wrappingLabelWithString: text) }
     private func style(_ label: NSTextField) {
         label.font = .systemFont(ofSize: 12)
-        label.textColor = .secondaryLabelColor
+        label.textColor = SetupPalette.muted
     }
     private func wire(_ button: NSButton, _ action: Selector) {
         button.target = self
