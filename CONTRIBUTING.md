@@ -30,7 +30,7 @@ VOICEPAD_STATE_DIR="$PWD/.dev-data" \
   uvicorn app:app --host 127.0.0.1 --port 8791 --no-access-log
 ```
 
-Do not commit this directory, recordings, `.env`, or credentials. Check your proposed changes for private data before submitting. The server is intentionally unauthenticated, including `/admin`: keep it on loopback. Provider authorization is optional for local UI work; actual dictation requires your own independent device login.
+Do not commit this directory, recordings, `.env`, `.env.resend`, or credentials. Check your proposed changes for private data before submitting. The default development mode has no app login, including `/admin`: keep it on loopback. Provider authorization is optional for local UI work. See [account-enabled HTTPS](docs/self-hosting.md#account-enabled-https) to test sign-in with a real test deployment.
 
 ## Tests
 
@@ -57,14 +57,14 @@ On Linux this exercises portable code, not macOS-only AppKit, AVFoundation, Carb
 On a Mac, from `clients/macos`:
 
 ```sh
-VOICEPAD_SERVER_URL='https://voicepad.your-tailnet.ts.net/' bash scripts/build.sh
+bash scripts/build.sh
 ```
 
-Use your own private base URL, including its trailing slash. Without an override, the default is `http://localhost:8791/`. The script compiles with `swiftc`, bundles `dist/Voicepad.app`, and applies a local ad-hoc signature. It does not produce an official Developer ID-signed or notarized distribution. Test from the installed Applications copy and verify microphone permission, shortcuts, profile choice, Copy, and actual text-field integration. See the [Mac README](clients/macos/README.md).
+Enter your server URL in **VP → Setup…** and sign in if accounts are enabled. `VOICEPAD_SERVER_URL` is an optional build-time default; if omitted the bundled default is `http://localhost:8791/`. The script compiles with `swiftc`, bundles `dist/Voicepad.app`, and applies a local ad-hoc signature. It does not produce an official Developer ID-signed or notarized distribution. Test from the installed Applications copy and verify microphone permission, shortcuts, profile choice, Copy, and actual text-field integration. See the [Mac README](clients/macos/README.md).
 
 ### Deployment checks
 
-With a local instance running, from the repository root:
+With a local no-login instance running, from the repository root:
 
 ```sh
 python verify_deployment.py --base http://localhost:8791/

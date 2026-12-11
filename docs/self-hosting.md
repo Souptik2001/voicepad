@@ -1,17 +1,20 @@
 # Self-hosting Voicepad
 
-Voicepad is a single-user, experimental dictation server. Run one instance with one worker. It accepts one active transcription at a time; a second receives a busy response. It is not designed for shared hosting or multi-tenant isolation.
+Voicepad is an experimental dictation server. Run one instance with one worker. It accepts one active transcription at a time; a second receives a busy response. It is not designed for large or mutually untrusted tenants.
 
 ## Trust boundary first
 
-**Voicepad has no application user authentication or separate administrator role.** Every permitted network peer can read/write profiles, use the connected account's quota, start sign-in, test refresh, or disconnect the account. Same-origin checks, trusted Host checks, and custom mutation headers help against cross-site browser requests; they do not authenticate a caller.
+| Mode | Access |
+| --- | --- |
+| [Private, no login](#install-locally) (default) | Localhost or a trusted private network. Anyone who can reach Voicepad can dictate, edit profiles, and administer the provider. **Never expose this mode to the internet.** |
+| [Account-enabled HTTPS](#account-enabled-https) | Email verification; the owner must approve new users before they can dictate. Only the owner's browser session can administer the provider and approve users. |
 
-Keep the published port on loopback. If you allow remote access, a trusted private network and restrictive Tailscale ACLs or equivalent network policy are mandatory. Only permit people/devices you would trust with administration and account usage. Do not publish this server through a router port-forward, public reverse proxy, Tailscale Funnel, or public tunnel. This deployment is **not safe for public internet exposure**.
+Keep the host port on loopback in both modes. Origin and Host checks help guard browser requests; they are not a login system. See [SECURITY.md](../SECURITY.md).
 
 ## Requirements
 
 - Git and Bash.
-- Docker Engine on Linux, or Docker Desktop on macOS, with Compose v2 (`docker compose`).
+- Docker Engine on Linux, or Docker Desktop on macOS, with Compose **v2.24+** (`docker compose`).
 - A provider account that can complete the experimental Codex device flow. Availability is not guaranteed by a subscription or by this project.
 - For remote browser recording: HTTPS. Plain HTTP on another machine's LAN address does not satisfy browser microphone requirements; localhost is the local-development exception.
 
@@ -51,6 +54,8 @@ The default container has a read-only root filesystem, non-root runtime user, dr
 
 ## Connect the provider
 
+In account mode, first sign in with the configured owner email. In private mode no app login is required.
+
 1. Open `/admin` and choose **Connect Codex**.
 2. Follow the official `https://auth.openai.com/codex/device` link and enter Voicepad's displayed device code there.
 3. Sign in and approve on OpenAI's site. Do not enter an OpenAI password or token in Voicepad.
@@ -63,6 +68,8 @@ Pending login expires after 15 minutes and is discarded on server restart. A com
 The two provider endpoints are experimental internal OpenAI endpoints, not a supported public API contract. Voicepad never falls back to a paid API key. That does not establish free/unlimited usage, a particular allowance, or permission to redistribute/resell access. Check the provider's current terms yourself.
 
 ## Private HTTPS with Tailscale
+
+This is the private-network recipe for the default no-login mode. For a public sign-in page, use [account-enabled HTTPS](#account-enabled-https) instead.
 
 Keep Compose bound to loopback. Install/connect Tailscale on the server and intended clients, configure restrictive ACLs, and inspect any existing Serve routes before adding Voicepad:
 
@@ -92,9 +99,42 @@ For a nondefault host port, change the Serve target too. A successful loopback h
 
 ### Optional path prefixes
 
-The default is `/`, with `/admin`, `/profiles`, and `/usage` below it. There is no default `/voicepad/` mount. If you deliberately use a prefix, the reverse proxy must strip it before forwarding: public `/voicepad/api/status` must reach backend `/api/status`. Preserve the public Host and test all assets/API routes. Use a trailing slash for the recorder base URL, such as `https://voicepad.your-tailnet.ts.net/voicepad/`; use that full base in the native client too. `VOICEPAD_PUBLIC_ORIGIN` still contains only the origin, never `/voicepad`.
+The default is `/`. Prefer a dedicated hostname, especially in account mode. If you use `/voicepad`, configure the proxy to strip it before forwarding (for example `/voicepad/api/status` must reach `/api/status`). Preserve the public Host and test assets, redirects and API routes. In account mode also set `VOICEPAD_BASE_PATH=/voicepad` for redirects and cookie scope. Use the full URL including the prefix in Mac Setup and keep `VOICEPAD_PUBLIC_ORIGIN` set to just the origin.
+
+## Account-enabled HTTPS
+
+1. Clone the repo and run `bash scripts/setup.sh` as in [Install locally](#install-locally). Back up any existing state before switching modes.
+2. Follow [email and owner configuration](account-configuration.md#configure-email-and-the-owner). Set the following in **`.env`**, substituting your dedicated hostname:
+
+   ```dotenv
+   VOICEPAD_ACCOUNTS=1
+   VOICEPAD_PUBLIC_ORIGIN=https://voicepad.example.com
+   ```
+
+3. Start the server behind your HTTPS reverse proxy or tunnel. Preserve the public `Host` header, don't cache the application or API, and don't publish the backend port. For Cloudflare Tunnel, follow the recipe below instead of running plain `docker compose up`.
+4. Open your HTTPS URL in a private browser window. It should show the sign-in page, and signed-out API calls to `/api/profiles` and `/api/admin/status` should return `401` (prefix both paths if configured). Remove the public route if these checks fail.
+5. Verify the owner email, [connect Codex](#connect-the-provider), then test with a second verified email: it should remain pending until you approve it in **Account**. After approval, verify it can dictate but cannot access provider admin. In the Mac app, enter the same HTTPS URL in **VP → Setup…**, then sign in and confirm the pairing code in your browser. You don't need to copy an API key.
+
+### Cloudflare Tunnel with a Docker connector
+
+This recipe assumes an existing, running `cloudflared` container attached to a Docker network on the same host as Voicepad. Use a trusted connector network; attach the connector persistently in its own deployment configuration. If `cloudflared` instead runs directly on the Voicepad host, plain Compose and the loopback URL `http://127.0.0.1:8791` are sufficient for the origin.
+
+1. Set `VOICEPAD_TUNNEL_NETWORK` in `.env` to the connector's existing Docker network name. Avoid sharing the `voicepad-origin` alias with another service on that network.
+2. Start Voicepad and check the private origin from that network before publishing it:
+
+   ```sh
+   docker compose -f compose.yaml -f compose.tunnel.yaml up --build -d
+   docker run --rm --network YOUR_CONNECTOR_NETWORK curlimages/curl \
+     -fsS -H 'Host: voicepad.example.com' http://voicepad-origin:8791/healthz
+   ```
+
+   Replace the network and example hostname with your actual values. To verify the access gate over that same path, check that `/api/admin/status` returns `401` without a session.
+3. Add a [Published application route](https://developers.cloudflare.com/tunnel/get-started/#publish-an-application) on that tunnel: hostname `voicepad.example.com` (your real hostname), service URL `http://voicepad-origin:8791`, and no path restriction. Leave the Host header unchanged (or set it explicitly to the public hostname). No router port forward is needed. Use the public HTTPS URL for the browser and Mac app; the Docker alias is only for the connector.
+4. Perform the HTTPS checks above. Keep both Compose files in subsequent `up` and `down` commands so the connector network survives recreation. To withdraw access, remove only Voicepad's published route.
 
 ## Check the deployment
+
+For **account-enabled HTTPS**, use the signed-out, owner, pending/approved and Mac checks in [that section](#account-enabled-https). The standalone verifier below is for **private, no-login mode**; it does not sign in or send an account credential.
 
 The verifier uses Python's standard library and is run from the repository root. Always supply `--base` explicitly, including its trailing slash:
 
@@ -125,8 +165,10 @@ The host state directory contains:
 | `profiles.json` | Profile names and instructions |
 | `metrics.json` | Numeric audio/request aggregates, not transcripts |
 | `formatting-metrics.json` | Separate text-formatting counters and reported tokens |
+| `accounts.sqlite3` | Verified emails, approvals and credential digests (account mode) |
+| `users/` | Per-user profiles and usage (account mode) |
 
-State files are written atomically with mode `0600`; protect the directory with mode `0700`. They are not encrypted by Voicepad. Restrict host access and encrypt backups. Never commit `.env`, state files, recordings, or credential-bearing logs.
+Protect state with directory mode `0700` and file mode `0600`. It is not encrypted by Voicepad. Restrict host access and encrypt backups. Never commit `.env`, `.env.resend`, state files, recordings, or credential-bearing logs.
 
 Stop the container before a consistent backup or restore. Copy the entire configured state directory to private backup storage, preserving modes/ownership. Restore it while stopped, verify ownership against `VOICEPAD_UID`/`VOICEPAD_GID`, then start the container. Do not run multiple instances against one state directory: locks and aggregation are process-local.
 
@@ -138,22 +180,22 @@ Before updating, back up state and review changes. After updating your checkout:
 
 ```sh
 docker compose up --build -d
-python3 verify_deployment.py --base http://localhost:8791/
 ```
 
-Use your configured HTTPS base instead if that is the intended access path. Stop without deleting state:
+If using the tunnel overlay, reuse both `-f` flags. Verify using the checks for your mode and configured URL. Never roll back to a no-login version while the public route is active. Stop without deleting state:
 
 ```sh
 docker compose down
 ```
 
-Compose shutdown does not remove the host bind directory or Tailscale's Serve route. If removing a Serve handler, remove only the handler you created; do not reset unrelated routes. State deletion and provider-side revocation are separate, explicit actions.
+Compose shutdown does not remove the host bind directory or proxy route. Remove only the Voicepad handler when withdrawing the service. State deletion and provider-side revocation are separate, explicit actions.
 
 ## Troubleshooting
 
 - **Bind mount missing / permission denied:** rerun setup as your normal user, inspect the configured directory and numeric UID/GID, and ensure Docker Desktop can share the path. Do not use `chmod 777`.
 - **Origin rejected / invalid Host:** compare the actual browser origin with `VOICEPAD_PUBLIC_ORIGIN`; remove any path/trailing slash, include the correct port, and recreate the container. Do not disable the checks.
-- **Microphone unavailable:** use localhost or private HTTPS, grant browser permissions, and check MediaRecorder support. Browser-selected codecs differ; test your actual browser/device. File upload can help isolate capture from decoding.
+- **Microphone unavailable:** use localhost or HTTPS, grant browser permissions, and check MediaRecorder support. Browser-selected codecs differ; test your actual browser/device. File upload can help isolate capture from decoding.
+- **No email code / pending:** see [email and approvals](account-configuration.md#sign-in-and-approve-users). A pending account has verified its email but still needs owner approval.
 - **Busy / rate limited:** wait for the active upload to finish. Do not add workers to bypass the single-process design. A provider 429 is distinct from a local busy/rate rejection.
 - **Reconnect required / blocked:** start a fresh Codex connection, check device-login settings, and recognize that internal endpoint availability can change. No paid fallback is used.
 - **Metrics/profiles storage unhealthy:** preserve the original files and investigate permissions or corruption. Do not silently reset or overwrite data to make a warning disappear.

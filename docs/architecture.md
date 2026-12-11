@@ -5,24 +5,26 @@ Voicepad is a personal dictation application: static browser UI and a native Mac
 ```text
 Browser recorder / Mac menu-bar client
               |
-      loopback or private HTTPS
+        loopback or HTTPS
               |
      FastAPI + ffmpeg (one worker)
        |         |             |
-       |         |             +-- /data: OAuth, profiles, numeric metrics
+       |         |             +-- /data: OAuth, accounts, profiles, usage
        |         +-- optional text formatting --> OpenAI Codex responses
        +-- normalized audio -------------------> OpenAI transcription
 
 Administration --> independent device OAuth --> auth.openai.com
+Account sign-in --> email codes --> Resend (when enabled)
 ```
 
-Network reachability is the access boundary. There is no application login or admin role: all allowed peers have administrative capabilities. See [self-hosting](self-hosting.md) and [SECURITY.md](../SECURITY.md).
+In default private mode, network reachability is the access boundary: all allowed peers can administer the service. Account mode adds verified-email sign-in, owner approval and per-user profiles/usage. The server-side Codex connection remains shared. See [self-hosting](self-hosting.md) and [SECURITY.md](../SECURITY.md).
 
 ## Components
 
 | Component | Responsibility |
 | --- | --- |
 | `app.py` | HTTP routes, browser-origin guards, upload limits, audio normalization, transcription orchestration |
+| `accounts.py`, `account_config.py` | Optional approval workflow, SQLite state, web and device sessions, client keys, Resend mail delivery |
 | `oauth.py` | Independent device-code authorization, refresh, local grant persistence, disconnect |
 | `profiles.py` | Nine fixed instruction slots, validation, atomic persistence |
 | `formatter.py` | Optional text-only formatting, bounded streaming response, raw fallback |
@@ -71,7 +73,7 @@ Status responses omit tokens, account identifiers, authorization codes, and PKCE
 | Mac temporary storage | Recording file during capture; removed after reading or cleanup. Crash/OS behavior is not a secure-erasure guarantee. |
 | Mac RAM | Failed-upload audio for explicit Retry for at most two minutes; retry does not extend the retention window. Last transcript remains in app memory for Copy, not persistent history. |
 | Server temporary storage | Uploaded source and normalized WAV during processing; temporary files removed afterward. Default Compose puts these in a 64 MiB tmpfs. |
-| Server `/data` | OAuth credentials/account metadata, profile names/instructions, and numeric metrics persist across restarts. Files use mode `0600`; private directory mode is `0700`. No application-level encryption. |
+| Server `/data` | Provider OAuth credentials, profiles and usage persist across restarts. With accounts enabled, SQLite also holds verified emails, approval state and credential digests. Protect the files and directory; there is no application-level encryption. |
 | Provider | Audio for transcription; text and profile instructions for optional formatting. Observed audio responses reported `asset_ttl: "30d"`, a provider-reported audio asset lifetime—not a complete retention/deletion policy. `store:false` is not a blanket retention guarantee. |
 | Clipboard / destination apps | Explicit Copy or automatic paste makes text available outside Voicepad; clipboard managers, OS features, and destination apps have their own retention behavior. |
 
@@ -83,7 +85,7 @@ Voicepad does not persist audio/transcript history on the server. This is not a 
 
 Request outcomes cover admitted processing; early origin/type/size/busy/rate rejections are excluded. Provider calls count attempted outbound transcription calls, including retries and failed attempts. Submitted duration counts per attempt, successful duration per successful request. Interrupted processing can leave a provider attempt without a final outcome. Processing time measures server work, not recording duration or full client latency.
 
-Formatting tokens are separate and cover only reported text-model usage. Audio tokens, total subscription percentage, cost, and quota remain unknown—not zero. Counters span the service and connected accounts; they are not billing evidence. Storage health is surfaced; corrupt metrics are not silently reset. A metrics storage failure need not fail an otherwise successful transcription.
+Formatting tokens are separate and cover only reported text-model usage. Audio tokens, total subscription percentage, cost, and quota remain unknown—not zero. In account mode each approved user has separate counters; the owner keeps the original private-mode counters. These are not billing evidence. Storage health is surfaced; corrupt metrics are not silently reset. A metrics storage failure need not fail an otherwise successful transcription.
 
 ## Native insertion boundary
 

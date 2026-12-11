@@ -15,17 +15,18 @@ Please allow time for coordination before public disclosure. No response or fix 
 
 ## Deployment boundary
 
-**There is no application user authentication or authorization separation.** All peers allowed to reach Voicepad can read/write profiles, use transcription and the connected account's allowance, and use administrative controls—including sign-in, refresh, and disconnect. It is not multi-tenant software.
+**Private mode (default):** There is no app login. All peers who can reach the service can administer it, access profiles and use the connected provider. Do not expose this mode publicly. For private remote access, use restrictive network ACLs; Tailscale Serve alone does not add application roles.
+
+**Account mode:** Use a dedicated HTTPS origin. Verified users remain pending until approved; only the configured owner can approve users or administer the provider, and only with a browser session. API keys and Mac connections do not grant administrative access. Do not make this deployment public until [the access checks pass](docs/self-hosting.md#account-enabled-https).
 
 - Keep the default `127.0.0.1` port publication.
-- Remote access requires a trusted private network and restrictive ACLs or equivalent network policy. Tailscale Serve provides private HTTPS, not application roles. Treat every allowed peer as an administrator.
-- Do not expose Voicepad to the public internet through port forwarding, a public reverse proxy/tunnel, or Tailscale Funnel.
+- Keep the backend port private; if you publish account mode, expose only the dedicated HTTPS route. Withdraw the route before disabling accounts or rolling back to an older version without login.
 - Do not remove Origin/Host validation, cross-site rejection, or custom mutation-header checks to fix routing. These are browser-request safeguards, not user authentication.
 - Run one instance/worker. Process-local locks and counters do not coordinate replicas sharing a state directory.
 
 ## Sensitive data
 
-The persistent state directory holds OAuth access/refresh credentials and account metadata, profile names/instructions, and numeric usage counters. It is not encrypted by the application. Keep directory mode `0700`, files `0600`, correct ownership, restricted host access, and encrypted private backups. Never commit `.env` or state files, and do not attach them to issues.
+The state directory holds provider OAuth credentials, profile names/instructions, numeric usage counters and, in account mode, verified emails, approval state and credential digests. It is not encrypted by the application. Keep directory mode `0700`, files `0600`, correct ownership, restricted host access, and encrypted private backups. Never commit `.env`, `.env.resend` or state files, and do not attach them to issues. Resend processes email addresses and sign-in messages in account mode.
 
 The server keeps no recording/transcript history; its default temporary audio storage is tmpfs. Clients also use transient recording data: browser-managed codec/buffering/storage can differ, and the Mac recorder uses a temporary file before loading audio into memory. Failed Mac uploads remain in RAM for explicit Retry for at most two minutes. The Mac last transcript remains in app memory for Copy, not a persistent history. Copy/paste, clipboard managers, destination applications, swap, crashes, and OS behavior are separate retention boundaries; this is not a secure-erasure promise.
 

@@ -15,11 +15,13 @@ Voicepad runs a small Python server with a browser recorder, account administrat
 - **Independent account connection:** device-code sign-in and automatic refresh, without importing another app's OAuth credentials.
 - **Local usage metrics:** request counts, audio duration, processing time, and separately reported formatting tokens—not a subscription quota or billing dashboard.
 
-One server process, one worker, one active transcription. This is a personal tool, not a multi-tenant service.
+- **Optional email sign-in:** verified users wait for owner approval and get their own profiles and usage. They share the server's provider connection.
+
+Run one server process and worker, with one active transcription at a time. Voicepad is intended for personal and small approval-gated installations.
 
 ## Quick start
 
-You need Git, Docker with Compose v2, and Bash. Linux Docker Engine and macOS Docker Desktop are supported deployment paths.
+You need Git, Docker with Compose v2.24+, and Bash. The quick start runs privately with no app login. Linux Docker Engine and macOS Docker Desktop are supported deployment paths.
 
 ```sh
 git clone https://github.com/Souptik2001/voicepad.git
@@ -43,21 +45,8 @@ The setup script creates a private local state directory and an initial `.env` f
 
 ### Access from another device
 
-**There is no application user authentication.** Every peer allowed to reach Voicepad can read and change profiles, use dictation and account quota, and operate administration—including disconnecting the account. Origin checks are not a login system. Keep the default loopback binding, or use a trusted private network with restrictive access rules. **Do not expose this service to the public internet.**
-
-For private remote access, use Tailscale Serve with ACLs restricted to your intended devices:
-
-```sh
-tailscale serve --bg http://127.0.0.1:8791
-```
-
-Copy the HTTPS origin shown by Serve into `.env` as `VOICEPAD_PUBLIC_ORIGIN` (scheme, host, and port if present; **no path or trailing slash**), then recreate the container:
-
-```sh
-docker compose up -d --force-recreate
-```
-
-Browse that HTTPS URL. Remote browser microphone access requires HTTPS; localhost is the development exception. The default setup serves at `/`, not `/voicepad/`. See [private HTTPS setup](docs/self-hosting.md#private-https-with-tailscale) before changing existing Serve routes.
+- **Private access without login:** follow [Tailscale Serve setup](docs/self-hosting.md#private-https-with-tailscale) and restrict access to trusted devices. Everyone who can reach the app in this mode has admin access. **Never publish the default no-login setup to the internet.**
+- **HTTPS with sign-in and approvals:** follow [account-enabled self-hosting](docs/self-hosting.md#account-enabled-https). It covers Resend, the owner account, HTTPS and Cloudflare Tunnel. The owner approves users and connects Codex separately.
 
 ## Mac client
 
@@ -79,13 +68,14 @@ Audio leaves your machine: the client sends it to your server, which sends norma
 
 The server does not keep recording or transcript history. Temporary audio is removed after processing; the default container uses tmpfs for it. Browser capture uses transient browser-managed data, and its codec/temporary-storage behavior can vary by browser. The Mac client records to temporary storage, removes the recording file after reading it, and retains failed-upload audio in RAM for explicit Retry for at most two minutes. Its last transcript remains in app memory for Copy, not a persistent history; copied or pasted content is then subject to the destination app and clipboard tools.
 
-OAuth credentials/account metadata, profile names/instructions, and numeric metrics **are persistent** server state. Protect the state directory and backups. Transcription model identity, audio token usage, remaining subscription allowance, and actual cost are not reported; unknown does not mean zero. Read the [security policy](SECURITY.md) and [data-flow details](docs/architecture.md#data-and-retention).
+Provider credentials, profiles, numeric metrics, and (in account mode) verified emails and credential digests **are persistent** server state. Protect the state directory and backups. Transcription model identity, audio token usage, remaining subscription allowance, and actual cost are not reported; unknown does not mean zero. Read the [security policy](SECURITY.md) and [data-flow details](docs/architecture.md#data-and-retention).
 
 ## Development and contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for Python 3.11, ffmpeg, Node.js 22, and Swift setup, test commands, and deployment checks. Unit tests do not contact the real provider by default. There is no separate marketing-site build.
 
 - [Self-hosting](docs/self-hosting.md)
+- [Email sign-in and account approvals](docs/account-configuration.md)
 - [Architecture](docs/architecture.md)
 - [Report a bug](https://github.com/Souptik2001/voicepad/issues/new?template=bug_report.yml)
 - [Request a feature](https://github.com/Souptik2001/voicepad/issues/new?template=feature_request.yml)

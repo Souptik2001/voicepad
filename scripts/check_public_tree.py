@@ -13,6 +13,7 @@ patterns = {
     'private deployment reference': re.compile(r'\b' + 'bob' + r'-home\b|' + 'tail' + r'dba06|/Users/' + 'soup' + r'tik', re.I),
     'private key': re.compile(r'-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----'),
     'provider credential': re.compile(r'(?:gh[pousr]_[A-Za-z0-9]{30,}|sk-(?:proj-)?[A-Za-z0-9_-]{24,})'),
+    'Resend credential': re.compile(r'\bre_[A-Za-z0-9]{8}_[A-Za-z0-9_-]{16,}\b'),
 }
 errors=[]
 for name in files:
@@ -21,7 +22,8 @@ for name in files:
     if not path.is_file():continue
     if any(part in {'.venv','.build','dist','.hermes','secrets','data','.dev-data','__pycache__'} for part in pathlib.PurePosixPath(name).parts):
         errors.append((name,'private/generated directory'));continue
-    if pathlib.Path(name).name in {'.env','oauth.json','codex.json','metrics.json','profiles.json','formatting-metrics.json'}:
+    basename = pathlib.Path(name).name
+    if (basename.startswith('.env') and basename not in {'.env.example', '.env.resend.example'}) or basename.startswith('accounts.sqlite3') or basename in {'oauth.json','codex.json','metrics.json','profiles.json','formatting-metrics.json'}:
         errors.append((name,'runtime file'));continue
     if name=='scripts/check_public_tree.py':continue
     text=path.read_text(errors='replace')
