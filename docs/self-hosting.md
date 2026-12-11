@@ -99,7 +99,7 @@ For a nondefault host port, change the Serve target too. A successful loopback h
 
 ### Optional path prefixes
 
-The default is `/`. Prefer a dedicated hostname, especially in account mode. If you use `/voicepad`, configure the proxy to strip it before forwarding (for example `/voicepad/api/status` must reach `/api/status`). Preserve the public Host and test assets, redirects and API routes. In account mode also set `VOICEPAD_BASE_PATH=/voicepad` for redirects and cookie scope. Use the full URL including the prefix in Mac Setup and keep `VOICEPAD_PUBLIC_ORIGIN` set to just the origin.
+The default is `/`. Prefer a dedicated hostname, especially in account mode. For a `/voicepad` prefix, configure the proxy to redirect the exact bare `/voicepad` URL to `/voicepad/`, preserving any query string. The trailing slash keeps relative asset and API URLs under the prefix. Strip `/voicepad` when forwarding requests (for example, `/voicepad/api/status` must reach `/api/status`). Preserve the public Host and test assets, redirects and API routes. In account mode also set `VOICEPAD_BASE_PATH=/voicepad` for redirects and cookie scope. Use the full URL including the prefix in Mac Setup and keep `VOICEPAD_PUBLIC_ORIGIN` set to just the origin.
 
 ## Account-enabled HTTPS
 

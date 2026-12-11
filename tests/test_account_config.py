@@ -1,6 +1,7 @@
 import json
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
 import httpx
@@ -8,6 +9,13 @@ from app import create_app
 
 
 class AccountConfigTests(unittest.TestCase):
+    def test_unfilled_resend_template_does_not_break_private_mode(self):
+        template = Path(__file__).resolve().parents[1] / '.env.resend.example'
+        values = dict(line.split('=', 1) for line in template.read_text().splitlines()
+                      if line.strip() and not line.lstrip().startswith('#'))
+        with tempfile.TemporaryDirectory() as state, patch.dict('os.environ', values, clear=True):
+            self.assertIsNone(create_app(state_dir=state).state.account_config.mailer)
+
     def test_unconfigured_server_keeps_mail_disabled(self):
         with tempfile.TemporaryDirectory() as state, patch.dict('os.environ', {}, clear=True):
             settings = create_app(state_dir=state).state.account_config
